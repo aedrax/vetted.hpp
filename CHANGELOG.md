@@ -41,6 +41,8 @@ next version.
   `try_from` made two. A conversion from another `Validated` type made one.
   A `T` that cannot be copied now works, such as
   `Validated<std::unique_ptr<int>, NotNull>`.
+- The tests build with GCC 11 and 12. They are on by default in a top-level
+  build, so the commands in the README stopped there with an error.
 
 ### Changed
 

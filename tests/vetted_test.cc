@@ -100,11 +100,18 @@ static_assert(Quantity::check(5).has_value());
 static_assert(*Quantity::check(5) == 5);
 static_assert(GiftQuantity::check(Quantity{5}).has_value());
 
+// The message in a std::expected, or nullopt if it has a value. GCC 12 has
+// std::expected but not its error_or.
+std::optional<std::string> error_of(const auto& result) {
+    if (result.has_value()) return std::nullopt;
+    return result.error();
+}
+
 void test_check() {
     CHECK(Quantity::check(250).has_value());
-    CHECK_TEXT(Quantity::check(5000).error_or(""), "value 5000: expected <= 1000");
+    CHECK_TEXT(error_of(Quantity::check(5000)), "value 5000: expected <= 1000");
     CHECK(GiftQuantity::check(Quantity{4}).has_value());
-    CHECK_TEXT(GiftQuantity::check(Quantity{250}).error_or(""), "value 250: expected <= 5");
+    CHECK_TEXT(error_of(GiftQuantity::check(Quantity{250})), "value 250: expected <= 5");
 }
 #else
 void test_check() {}
@@ -144,6 +151,11 @@ void test_number_text() {
     CHECK_TEXT((Validated<double, AtMostVar<ceiling>>::violation(0.1 + 1e9)),
                "value 1000000000.1: expected <= 1e+09");
     CHECK_TEXT((Validated<float, AtMost<2.5f>>::violation(3.75f)), "value 3.75: expected <= 2.5");
+#else
+    // A library with no std::format, such as the one in GCC 11 and 12.
+    CHECK_TEXT(vetted::describe_value(0.1), "value 0.100000");
+    CHECK_TEXT(AtMostVar<ceiling>::requirement(), "<= 1000000000.000000");
+    CHECK_TEXT((InVar<sizes>::requirement()), "one of {0.100000 2500000.000000}");
 #endif
 }
 
