@@ -304,15 +304,22 @@ offset and a length fit inside a file together.
 
 ## Error messages for other types
 
-The error message prints the value when `std::to_string` can (numbers), and
-quotes it when it is text (`std::string`, `std::string_view`). For a struct,
-a container or a pointer, the message says only "value". Change
-`describe_value` if you want a different format.
+The error message prints the value when it is a number, and quotes it when it
+is text (`std::string`, `std::string_view`). An `enum class` prints as its
+number, because C++20 cannot read the name of an enumerator. For a struct, a
+container or a pointer, the message says only "value". Change `describe_value`
+if you want a different format.
+
+The values in a rule print the same way: `one of {0 2}` for
+`In<Color::kRed, Color::kBlue>`, and `one of {"debug" "info"}` for an `InVar`
+over a container of strings. Use `Named` to give the names of an enum:
+`Named<In<Color::kRed, Color::kBlue>, "red or blue">`. An `InVar` over a
+container of structs needs `Named` too, because a struct has no text.
 
 A floating-point value prints with `std::format("{}", v)` when the standard
 library defines `__cpp_lib_format`: `0.1` prints as `0.1`, and `1e9` as
 `1e+09`. Otherwise it prints with `std::to_string` (`0.100000`). The same
 applies to the numbers in each `requirement()`, the `Var` rules included.
 Integers print the same either way. A rule of your own can call
-`vetted::detail::to_text(v)` to print a number the same way. `<format>` adds
+`vetted::detail::to_text(v)` to print a value the same way. `<format>` adds
 compile time to each file that includes the header.

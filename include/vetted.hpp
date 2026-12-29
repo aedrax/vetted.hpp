@@ -129,11 +129,20 @@ void rule_violated() {}
 
 namespace detail {
 
-// A number as text, for the error messages. Floating point uses std::format
+// Text that is safe to read: a std::string, a std::string_view, and so on. A
+// `const char*` is not in this group, because it may be null. Neither is
+// nullptr, which converts to a std::string_view in C++20.
+template <typename V>
+concept text = std::is_convertible_v<const V&, std::string_view> && !std::is_pointer_v<V> &&
+               !std::is_null_pointer_v<V>;
+
+// A value as text, for the error messages. Floating point uses std::format
 // when the library has it: 1e9 prints as "1e+09" and 0.1 as "0.1", not as
-// "1000000000.000000" and "0.100000". Everything else uses std::to_string.
+// "1000000000.000000" and "0.100000". Other numbers use std::to_string.
 // Integers print the same either way, and std::to_string also accepts a char,
 // a bool, or a type that converts to a number (a Validated<int>, for example).
+// An enum class prints as its number, because C++20 cannot read the name of
+// an enumerator. Text prints in quotes, and a null pointer as "null".
 template <typename V>
 std::string to_text(const V& v) {
 #if defined(__cpp_lib_format)
@@ -141,21 +150,29 @@ std::string to_text(const V& v) {
         return std::format("{}", v);
     }
 #endif
-    return std::to_string(v);
+    if constexpr (std::is_null_pointer_v<V>) {
+        return "null";
+    } else if constexpr (text<V>) {
+        return "\"" + std::string(std::string_view(v)) + "\"";
+    } else if constexpr (std::is_convertible_v<const V&, const char*>) {
+        const char* const p = v;
+        return p == nullptr ? "null" : to_text(std::string_view(p));
+    } else if constexpr (std::is_enum_v<V>) {
+        return std::to_string(static_cast<std::underlying_type_t<V>>(v));
+    } else {
+        return std::to_string(v);
+    }
 }
 
 }  // namespace detail
 
-// The error message prints the value when std::to_string can (numbers), and
+// The error message prints the value when it is a number or an enum, and
 // quotes it when it is text (std::string, std::string_view). Otherwise it says
-// only "value" (structs, see Slice in examples/domain.hpp). A `const char*`
-// is not quoted, because it may be null.
+// only "value" (structs, see Slice in examples/domain.hpp, and pointers).
 template <typename T>
 std::string describe_value(const T& v) {
-    if constexpr (requires { std::to_string(v); }) {
+    if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::text<T>) {
         return "value " + detail::to_text(v);
-    } else if constexpr (std::is_convertible_v<const T&, std::string_view> && !std::is_pointer_v<T>) {
-        return "value \"" + std::string(std::string_view(v)) + "\"";
     } else {
         return "value";
     }
@@ -649,10 +666,11 @@ struct Finite {
 };
 
 // Passes if the value is in the given set. Template parameters are values,
-// all of one type. `values` holds them in a std::array.
+// all of one type. `values` holds them in a std::array. It is maybe_unused,
+// because GCC 11 and 12 warn about it for an enum in an unnamed namespace.
 template <auto... Allowed>
 struct In {
-    static constexpr std::array values{Allowed...};
+    [[maybe_unused]] static constexpr std::array values{Allowed...};
     static constexpr bool passes(auto v) { return (detail::equal(v, Allowed) || ...); }
     static std::string requirement() {
         std::string s = "one of {";
@@ -726,7 +744,7 @@ struct AllOf<AtLeast<Lo>, AtMost<Hi>> {
 
 template <auto... Values>
 struct Not<In<Values...>> {
-    static constexpr auto values = In<Values...>::values;
+    [[maybe_unused]] static constexpr auto values = In<Values...>::values;
     static constexpr bool passes(const auto& v) { return !In<Values...>::passes(v); }
     static std::string requirement() { return "not " + In<Values...>::requirement(); }
 };

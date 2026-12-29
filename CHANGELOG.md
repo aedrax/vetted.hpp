@@ -41,11 +41,17 @@ next version.
   `try_from` made two. A conversion from another `Validated` type made one.
   A `T` that cannot be copied now works, such as
   `Validated<std::unique_ptr<int>, NotNull>`.
+- `In` and `NotIn` over an `enum class`, and `InVar` and `NotInVar` over a
+  container of strings, work with the constructor, `violation` and `check`.
+  Before, only `try_from` compiled. The messages are `one of {0 2}` and
+  `one of {"debug" "info"}`.
 - The tests build with GCC 11 and 12. They are on by default in a top-level
   build, so the commands in the README stopped there with an error.
 
 ### Changed
 
+- A message gives the number of an `enum class` value: `value 1: expected ...`.
+  Before, it said only `value`.
 - `FitsIn<U>` takes a floating-point value, which passes if it is a whole
   number in range.
 

@@ -2,6 +2,7 @@
 // broke a promise in the docs. Same style as vetted_test.cc.
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
@@ -282,6 +283,47 @@ void test_moves() {
     CHECK(thrown([] { return OwnedInt{nullptr}; }) == "value: expected not null");
 }
 
+// ---------------------------------------------------------------------------
+// 5. A rule about an enum class or text can say what it expected.
+// ---------------------------------------------------------------------------
+
+// These rules compiled with try_from, but not with the constructor, violation
+// or check, because the message used std::to_string for each allowed value.
+enum class Color : unsigned char { kRed, kGreen, kBlue };
+using Primary = Validated<Color, In<Color::kRed, Color::kBlue>>;
+static_assert(Primary{Color::kBlue}.get() == Color::kBlue);
+
+std::vector<Color> sold_out{Color::kRed};
+Color darkest = Color::kGreen;
+
+const std::vector<std::string> levels{"debug", "info"};
+constexpr std::array<std::string_view, 2> level_views{"debug", "info"};
+constexpr std::array<const char*, 3> level_pointers{"debug", "info", nullptr};
+const std::vector<std::string> no_levels;
+
+void test_messages() {
+    CHECK(Primary::violation(Color::kGreen) == "value 1: expected one of {0 2}");
+    CHECK(thrown([] { return Primary{Color::kGreen}; }) == "value 1: expected one of {0 2}");
+    CHECK(Validated<Color, NotIn<Color::kRed>>::violation(Color::kRed) == "value 0: expected not one of {0}");
+    CHECK(Validated<Color, NotInVar<sold_out>>::violation(Color::kRed) == "value 0: expected not one of {0}");
+    CHECK(Validated<Color, AtMost<Color::kGreen>>::violation(Color::kBlue) == "value 2: expected <= 1");
+    CHECK(Validated<Color, AtMostVar<darkest>>::violation(Color::kBlue) == "value 2: expected <= 1");
+
+    const char* const message = "value \"loud\": expected one of {\"debug\" \"info\"}";
+    CHECK(Validated<std::string, InVar<levels>>::violation("loud") == message);
+    CHECK(Validated<std::string_view, InVar<level_views>>::violation("loud") == message);
+    CHECK(thrown([] { return Validated<std::string, InVar<levels>>{"loud"}; }) == message);
+    CHECK(Validated<std::string, InVar<levels>>{"info"}.get() == "info");
+    CHECK(InVar<level_pointers>::requirement() == "one of {\"debug\" \"info\" null}");
+    CHECK(InVar<no_levels>::requirement() == "one of {}");
+    CHECK(NotIn<nullptr>::requirement() == "not one of {null}");
+
+    // The value itself prints as before.
+    CHECK(vetted::describe_value(std::string{"abc"}) == "value \"abc\"");
+    CHECK(vetted::describe_value(level_pointers[0]) == "value");
+    CHECK(vetted::describe_value(Header{}) == "value");
+}
+
 }  // namespace
 
 int main() {
@@ -289,6 +331,7 @@ int main() {
     test_mixed_types();
     test_read_out();
     test_moves();
+    test_messages();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
