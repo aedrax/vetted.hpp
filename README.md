@@ -461,9 +461,14 @@ compile. For "not set yet", use `std::optional<Quantity>`.
 
 Yes, if `T` does. A number compares through its conversion to `T`. A string, a
 vector or another class compares with a `Validated` of the same `T`, and with
-anything that `T` compares with: `name == "ann"`. `std::unordered_map` does not
-work, because there is no `std::hash` specialization. Hash `q.get()` instead,
-or add one yourself.
+anything that `T` compares with: `name == "ann"`. `std::unordered_map` works
+too, because a `Validated` hashes as its `T` does.
+
+### Can I print one?
+
+Yes, with `<<` and with `std::format`, as its `T` prints:
+`std::format("{:>5}", quantity)`. A type with the rule `Secret` does not
+compile with either one. Write `password.get()` if you must print it.
 
 ### Can I pass a validated string to a function that takes a `std::string_view`?
 

@@ -8,11 +8,17 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
+#if __has_include(<format>)
+#include <format>
+#endif
 
 #include <vetted.hpp>
 
@@ -179,12 +185,47 @@ void test_text_list() {
     CHECK(Validated<std::string, NotInText<"root">>::violation("root") == "value \"root\": expected not one of {\"root\"}");
 }
 
+// ---------------------------------------------------------------------------
+// 4. std::hash and std::format
+// ---------------------------------------------------------------------------
+
+using Token  = Validated<std::string, Secret, NonEmpty>;
+using KeyPin = Validated<int, Secret, Positive>;
+
+template <typename V>
+concept Streams = requires(std::ostream& os, const V& v) { os << v; };
+static_assert(Streams<Name> && Streams<Quantity>);
+static_assert(!Streams<Token> && !Streams<KeyPin>);   // an int would print through its conversion
+
+template <typename V>
+concept Hashes = requires(const V& v) { std::hash<V>{}(v); };
+static_assert(Hashes<Name> && Hashes<Quantity> && !Hashes<Validated<Opaque, AnyValue>>);
+
+void test_standard_library() {
+    std::unordered_map<Name, int> ages{{Name{"ann"}, 30}};
+    CHECK(ages.at(Name{"ann"}) == 30 && !ages.contains(Name{"bob"}));
+    CHECK(std::unordered_set<Quantity>{Quantity{1}, Quantity{1}, Quantity{2}}.size() == 2);
+    CHECK(std::hash<Name>{}(Name{"ann"}) == std::hash<std::string>{}("ann"));
+
+    std::ostringstream out;
+    out << Name{"ann"} << ' ' << Quantity{5};
+    CHECK(out.str() == "ann 5");
+#if defined(__cpp_lib_format)
+    CHECK(std::format("{} {:>4} {:x}", Name{"ann"}, Quantity{5}, Quantity{255}) == "ann    5 ff");
+    CHECK(std::format(L"{}", Quantity{5}) == L"5");
+    CHECK(std::format("{:.2f}", Validated<double, Finite>{0.5}) == "0.50");
+    static_assert(!std::is_default_constructible_v<std::formatter<Token>>);
+    static_assert(!std::is_default_constructible_v<std::formatter<Validated<Opaque, AnyValue>>>);
+#endif
+}
+
 }  // namespace
 
 int main() {
     test_text();
     test_pointers();
     test_text_list();
+    test_standard_library();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

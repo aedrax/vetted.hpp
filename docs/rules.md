@@ -319,7 +319,8 @@ bytes is cut, and its size follows: `value "aaa..."... (5000 bytes)`.
 
 `Secret` is a rule that always passes. The messages of a type that has it do
 not show the value, and neither do the messages of a type that a value of it
-converts to. It covers messages only: `<<` and `get()` still give the value.
+converts to. `<<` and `std::format` do not compile for it. `get()` gives the
+value.
 It hides the value and not the rules, so put a rule that holds a secret in
 `Named`: `Named<InVar<api_keys>, "a known key">`.
 

@@ -580,10 +580,15 @@ public:
     // stream header.
     template <typename C, typename Tr>
     friend std::basic_ostream<C, Tr>& operator<<(std::basic_ostream<C, Tr>& os, const Validated& v)
-        requires requires { os << v.value_; }
+        requires (!hides<T> && requires { os << v.value_; })
     {
         return os << v.value_;
     }
+
+    // A type with the rule Secret does not print by accident. Print get().
+    template <typename C, typename Tr>
+    friend std::basic_ostream<C, Tr>& operator<<(std::basic_ostream<C, Tr>& os, const Validated& v)
+        requires (hides<T>) = delete;
 };
 
 // Comparisons for a T that is a class, such as std::string. A number compares
@@ -956,8 +961,9 @@ template <typename Rule, fixed_string Description>
 constexpr bool detail::is_secret<Named<Rule, Description>> = detail::is_secret<Rule>;
 
 // Passes always. The error messages of a type with this rule do not show the
-// value: "value: expected of size >= 8". For passwords, tokens and keys. It
-// hides the value and not the rules, so put a rule that holds a secret, such
+// value: "value: expected of size >= 8". For passwords, tokens and keys. `<<`
+// and std::format do not compile for it, and get() gives the value. It hides
+// the value and not the rules, so put a rule that holds a secret, such
 // as an InVar over a list of tokens, in Named.
 struct Secret {
     static constexpr bool passes(const auto&) { return true; }
@@ -1724,6 +1730,31 @@ template <typename First, typename... More>
 using Either = typename detail::either<First, More...>::type;
 
 }  // namespace vetted
+
+// ============================================================================
+// The standard library
+// ============================================================================
+
+// Hashes as its T does, so a Validated type works in std::unordered_map.
+template <typename T, vetted::RuleFor<T>... Rules>
+    requires requires(const T& v) { { std::hash<T>{}(v) } -> std::convertible_to<std::size_t>; }
+struct std::hash<vetted::Validated<T, Rules...>> {
+    std::size_t operator()(const vetted::Validated<T, Rules...>& v) const { return std::hash<T>{}(v.get()); }
+};
+
+// Formats as its T does, with the same format specification: "{:>8}". A type
+// with the rule Secret does not format. Format get().
+#if defined(__cpp_lib_format)
+template <typename T, vetted::RuleFor<T>... Rules, typename Char>
+    requires (std::semiregular<std::formatter<T, Char>> &&
+              !vetted::detail::is_secret<vetted::Validated<T, Rules...>>)
+struct std::formatter<vetted::Validated<T, Rules...>, Char> : std::formatter<T, Char> {
+    template <typename Context>
+    auto format(const vetted::Validated<T, Rules...>& v, Context& context) const {
+        return std::formatter<T, Char>::format(v.get(), context);
+    }
+};
+#endif
 
 // ============================================================================
 // License

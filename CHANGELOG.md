@@ -23,8 +23,11 @@ next version.
 - `std::move(v).take()` moves the value out, for example to take a
   `std::unique_ptr` back.
 - `InText<"debug", "info">` and `NotInText`, for a fixed list of strings.
+- `std::hash` and `std::formatter` for a `Validated` type, if its `T` has them.
+  If you made a partial specialization of your own for all `Validated` types,
+  remove it.
 - `Secret`, a rule that keeps the value out of the messages, for passwords and
-  keys.
+  keys. `<<` and `std::format` do not compile for a type that has it.
 
 ### Fixed
 
