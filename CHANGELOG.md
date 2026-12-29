@@ -37,6 +37,10 @@ next version.
 - A validated string that is passed to a `const std::string&` parameter is not
   copied. Before, a view that the function returned referred to a temporary
   copy, which was a use after free.
+- A value that is moved in is not copied. The constructor made one copy, and
+  `try_from` made two. A conversion from another `Validated` type made one.
+  A `T` that cannot be copied now works, such as
+  `Validated<std::unique_ptr<int>, NotNull>`.
 
 ### Changed
 

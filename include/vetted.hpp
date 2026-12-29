@@ -247,7 +247,7 @@ class Validated {
     //     enforce<Rule1>(v), enforce<Rule2>(v), ...
     static constexpr T checked(T v) {
         (enforce<Rules>(v), ...);
-        return v;
+        return v;   // a move, as for any parameter
     }
 
     // Runs only the rules that a Validated<T, Proven...> did not already run.
@@ -258,7 +258,12 @@ class Validated {
     }
 
     struct already_checked {};
-    constexpr Validated(T v, already_checked) : value_(v) {}
+    constexpr Validated(T v, already_checked) : value_(std::move(v)) {}
+
+    // A conversion between two Validated types moves the value out of its
+    // parameter.
+    template <typename U, RuleFor<U>... Others>
+    friend class Validated;
 
 public:
     // The type and its rules, for code that reads them (a schema generator,
@@ -268,7 +273,8 @@ public:
 
     // Throwing constructor. `explicit`, so a raw T never becomes a Validated by
     // accident. Every conversion is a visible decision to run the checks.
-    constexpr explicit Validated(T v) : value_(checked(v)) {}
+    // Takes T by value and moves it, so T can be a std::unique_ptr.
+    constexpr explicit Validated(T v) : value_(checked(std::move(v))) {}
 
     // The same for a number of another type, when T is an integer. A value that
     // T cannot represent fails, and the message has the value as it came in:
@@ -281,7 +287,7 @@ public:
     // Non-throwing constructor, for input you do not trust.
     static constexpr std::optional<Validated> try_from(T v) {
         if ((Rules::passes(v) && ...)) {
-            return Validated{v, already_checked{}};
+            return Validated{std::move(v), already_checked{}};
         }
         return std::nullopt;
     }
@@ -337,9 +343,9 @@ public:
     }
 
     template <RuleFor<T>... Proven>
-    static constexpr std::expected<Validated, std::string> check(const Validated<T, Proven...>& other) {
+    static constexpr std::expected<Validated, std::string> check(Validated<T, Proven...> other) {
         if (auto reason = violation(other)) return std::unexpected(std::move(*reason));
-        return Validated{other.get(), already_checked{}};
+        return Validated{std::move(other.value_), already_checked{}};
     }
 #endif
 
@@ -350,23 +356,23 @@ public:
 
     // Widening: the other type's rules include all of ours, so there is
     // nothing to check. Implicit, so the narrower type is accepted wherever
-    // the wider one is.
+    // the wider one is. Takes the other value by value, so an rvalue is moved.
     template <RuleFor<T>... Proven>
         requires (one_of<Rules, Proven...> && ...)
-    constexpr Validated(const Validated<T, Proven...>& other) : value_(other.get()) {}
+    constexpr Validated(Validated<T, Proven...> other) : value_(std::move(other.value_)) {}
 
     // Narrowing: the other type lacks some of our rules. Explicit, like the
     // constructor from a raw T, and runs only the rules it lacks.
     template <RuleFor<T>... Proven>
         requires (!(one_of<Rules, Proven...> && ...))
-    constexpr explicit Validated(const Validated<T, Proven...>& other)
-        : value_(checked_beyond<Proven...>(other.get())) {}
+    constexpr explicit Validated(Validated<T, Proven...> other)
+        : value_(checked_beyond<Proven...>(std::move(other.value_))) {}
 
     // Non-throwing narrowing. Runs only the rules the other type lacks.
     template <RuleFor<T>... Proven>
-    static constexpr std::optional<Validated> try_from(const Validated<T, Proven...>& other) {
+    static constexpr std::optional<Validated> try_from(Validated<T, Proven...> other) {
         if (((one_of<Rules, Proven...> || Rules::passes(other.get())) && ...)) {
-            return Validated{other.get(), already_checked{}};
+            return Validated{std::move(other.value_), already_checked{}};
         }
         return std::nullopt;
     }
@@ -566,7 +572,7 @@ struct Odd {
     static std::string requirement() { return "odd"; }
 };
 
-// For raw pointers and copyable smart pointers. Put it first, so the rules
+// For raw pointers and smart pointers. Put it first, so the rules
 // after it never read through a null pointer.
 struct NotNull {
     static constexpr bool passes(const auto& p) { return p != nullptr; }

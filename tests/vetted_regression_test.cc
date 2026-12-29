@@ -5,11 +5,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <vetted.hpp>
@@ -220,12 +222,73 @@ void test_read_out() {
     CHECK(name.get()[0] == 'x');
 }
 
+// ---------------------------------------------------------------------------
+// 4. A value that is moved in is not copied.
+// ---------------------------------------------------------------------------
+
+// Counts its copies.
+struct Counted {
+    static inline int copies = 0;
+    Counted() = default;
+    Counted(const Counted&) { ++copies; }
+    Counted(Counted&&) noexcept {}
+    Counted& operator=(const Counted&) = delete;
+};
+
+struct AnyCounted {
+    static constexpr bool passes(const Counted&) { return true; }
+    static std::string requirement() { return "anything"; }
+};
+struct MoreCounted : AnyCounted {};
+
+using Wide   = Validated<Counted, AnyCounted>;
+using Narrow = Wide::With<MoreCounted>;
+
+int copies_in(auto make) {
+    Counted::copies = 0;
+    static_cast<void>(make());
+    return Counted::copies;
+}
+
+using OwnedInt = Validated<std::unique_ptr<int>, NotNull>;
+static_assert(!std::is_copy_constructible_v<OwnedInt> && std::is_nothrow_move_constructible_v<OwnedInt>);
+
+void test_moves() {
+    CHECK(copies_in([] { return Wide{Counted{}}; }) == 0);
+    CHECK(copies_in([] { return Wide::try_from(Counted{}); }) == 0);
+    // Widening and narrowing.
+    CHECK(copies_in([] { return Wide(Narrow{Counted{}}); }) == 0);
+    CHECK(copies_in([] { return Narrow(Wide{Counted{}}); }) == 0);
+    CHECK(copies_in([] { return Narrow::try_from(Wide{Counted{}}); }) == 0);
+
+    // An lvalue is copied one time, and does not change.
+    const Counted raw;
+    const Narrow narrow{Counted{}};
+    CHECK(copies_in([&] { return Wide{raw}; }) == 1);
+    CHECK(copies_in([&] { return Wide::try_from(raw); }) == 1);
+    CHECK(copies_in([&] { return Wide(narrow); }) == 1);
+
+#if defined(__cpp_lib_expected)
+    CHECK(copies_in([] { return Wide::check(Counted{}); }) == 0);
+    CHECK(copies_in([] { return Narrow::check(Wide{Counted{}}); }) == 0);
+#endif
+
+    // A type that cannot be copied.
+    const OwnedInt owned{std::make_unique<int>(5)};
+    CHECK(*owned.get() == 5);
+    CHECK(OwnedInt::try_from(std::make_unique<int>(5)).has_value());
+    CHECK(!OwnedInt::try_from(nullptr));
+    CHECK(OwnedInt::violation(nullptr) == "value: expected not null");
+    CHECK(thrown([] { return OwnedInt{nullptr}; }) == "value: expected not null");
+}
+
 }  // namespace
 
 int main() {
     test_not_representable();
     test_mixed_types();
     test_read_out();
+    test_moves();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

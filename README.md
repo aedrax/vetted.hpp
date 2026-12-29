@@ -196,7 +196,7 @@ rules). A program can walk them to make a JSON Schema, CLI help or docs. See
 | `OnlyBits<Mask>` | no bits set outside `Mask` | permission bits |
 | `HasBits<Mask>` | every bit in `Mask` set | a required read bit |
 | `Finite` | not NaN, not infinity | any float from outside. Put it first. |
-| `NotNull` | `p != nullptr` | raw and copyable smart pointers. Put it first. |
+| `NotNull` | `p != nullptr` | raw and smart pointers, `std::unique_ptr` included. Put it first. |
 | `PortNumber` | `1 <= v <= 65535` | with `Hostname` or `IpAddress` |
 | `AllOf<R...>`, `AnyOf<R...>`, `Not<R>` | combine other rules | anything the rules above cannot say alone |
 | `Named<R, "text">` | `R` passes; the message says `"text"` | a readable message for a nested combinator |
@@ -423,8 +423,10 @@ struct. For a pointer, put `NotNull` first. The example has one of each.
 
 ### Does it copy or move the value in?
 
-The constructor takes `T` by value, so a moved argument is moved in.
-`Comment c{std::move(text)}` leaves `text` empty.
+The constructor, `try_from` and `check` take `T` by value and move it, so an
+argument that you move in is not copied. `Comment c{std::move(text)}` leaves
+`text` empty. A conversion between two `Validated` types does the same. A
+`T` that cannot be copied works, such as `Validated<std::unique_ptr<int>, NotNull>`.
 
 ### Is there a default constructor?
 
