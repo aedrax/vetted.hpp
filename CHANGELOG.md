@@ -23,6 +23,8 @@ next version.
 - A message is safe to log. Control characters, quotes and backslashes in a
   text value are escaped, and text over 100 bytes is cut. Before, a newline
   or a terminal escape code in the input went into the message as it was.
+- `AtMostVar` and the other `Var` rules over a `std::chrono` duration work with
+  the constructor, `violation` and `check`. Before, only `try_from` compiled.
 - The header has the text of the license, so a copy of that one file is enough.
 
 ## 0.6.0 - 2026-12-29

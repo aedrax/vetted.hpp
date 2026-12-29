@@ -306,7 +306,8 @@ offset and a length fit inside a file together.
 
 The error message prints the value when it is a number, and quotes it when it
 is text (`std::string`, `std::string_view`). An `enum class` prints as its
-number, because C++20 cannot read the name of an enumerator. For a struct, a
+number, because C++20 cannot read the name of an enumerator. A `std::chrono`
+duration prints with its unit: `value 6000ms: expected <= 5s`. For a struct, a
 container or a pointer, the message says only "value". Change `describe_value`
 if you want a different format.
 

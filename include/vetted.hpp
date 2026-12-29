@@ -187,6 +187,29 @@ template <typename V>
 concept text = std::is_convertible_v<const V&, std::string_view> && !std::is_pointer_v<V> &&
                !std::is_null_pointer_v<V>;
 
+// A std::chrono::duration. This finds it by its members, because <chrono> adds
+// much compile time to a header that does not use it.
+template <typename V>
+concept duration = requires(const V& v) {
+    v.count();
+    V::period::num;
+    V::period::den;
+};
+
+// The unit of a duration, as std::format prints it.
+template <auto Num, auto Den>
+std::string unit() {
+    if constexpr (Num == 1 && Den == 1000000000) return "ns";
+    else if constexpr (Num == 1 && Den == 1000000) return "us";
+    else if constexpr (Num == 1 && Den == 1000) return "ms";
+    else if constexpr (Num == 1 && Den == 1) return "s";
+    else if constexpr (Num == 60 && Den == 1) return "min";
+    else if constexpr (Num == 3600 && Den == 1) return "h";
+    else if constexpr (Num == 86400 && Den == 1) return "d";
+    else if constexpr (Den == 1) return "[" + std::to_string(Num) + "]s";
+    else return "[" + std::to_string(Num) + "/" + std::to_string(Den) + "]s";
+}
+
 // True for Secret, for a combinator that has it, and for a Validated type
 // that has it.
 template <typename Rule>
@@ -200,7 +223,8 @@ constexpr bool is_secret<Combinator<Rules...>> = (is_secret<Rules> || ...);
 // Integers print the same either way, and std::to_string also accepts a char,
 // a bool, or a type that converts to a number (a Validated<int>, for example).
 // An enum class prints as its number, because C++20 cannot read the name of
-// an enumerator. Text prints in quotes, and a null pointer as "null".
+// an enumerator. Text prints in quotes, and a null pointer as "null". A
+// duration prints as its count and its unit: "1500ms".
 template <typename V>
 std::string to_text(const V& v) {
 #if defined(__cpp_lib_format)
@@ -217,6 +241,8 @@ std::string to_text(const V& v) {
         return p == nullptr ? "null" : to_text(std::string_view(p));
     } else if constexpr (std::is_enum_v<V>) {
         return std::to_string(static_cast<std::underlying_type_t<V>>(v));
+    } else if constexpr (duration<V>) {
+        return to_text(v.count()) + unit<V::period::num, V::period::den>();
     } else {
         return std::to_string(v);
     }
@@ -224,8 +250,8 @@ std::string to_text(const V& v) {
 
 }  // namespace detail
 
-// The error message prints the value when it is a number or an enum,
-// and quotes it when it is text (std::string, std::string_view).
+// The error message prints the value when it is a number, an enum or a
+// duration, and quotes it when it is text (std::string, std::string_view).
 // Otherwise it says only "value" (structs, see Slice in examples/domain.hpp,
 // pointers, and a type with the rule Secret).
 template <typename T>
@@ -234,7 +260,7 @@ std::string describe_value(const T& v) {
         return "value";
     } else if constexpr (detail::text<T>) {
         return "value " + detail::quoted(std::string_view(v), detail::shown_bytes);
-    } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T>) {
+    } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::duration<T>) {
         return "value " + detail::to_text(v);
     } else {
         return "value";

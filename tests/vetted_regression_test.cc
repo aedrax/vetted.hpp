@@ -2,12 +2,14 @@
 // broke a promise in the docs. Same style as vetted_test.cc.
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <memory>
 #include <optional>
+#include <ratio>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -389,6 +391,23 @@ void test_safe_messages() {
 #endif
 }
 
+// ---------------------------------------------------------------------------
+// 7. A rule about a duration can say what it expected.
+// ---------------------------------------------------------------------------
+
+using namespace std::chrono_literals;
+constexpr auto max_wait = 5s;
+constexpr auto one_tick = std::chrono::duration<int, std::ratio<1, 60>>{1};
+using Timeout = Validated<std::chrono::milliseconds, AtMostVar<max_wait>>;
+
+void test_durations() {
+    CHECK(Timeout{5s}.get() == 5000ms);
+    CHECK(Timeout::violation(6s) == "value 6000ms: expected <= 5s");
+    CHECK(AtLeastVar<one_tick>::requirement() == ">= 1[1/60]s");
+    CHECK(vetted::describe_value(std::chrono::hours{2}) == "value 2h");
+    CHECK(vetted::describe_value(90min) == "value 90min");
+}
+
 }  // namespace
 
 int main() {
@@ -398,6 +417,7 @@ int main() {
     test_moves();
     test_messages();
     test_safe_messages();
+    test_durations();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
