@@ -130,7 +130,55 @@ concept RuleFor = requires(T v) {
 template <typename Rule>
 void rule_violated() {}
 
+struct Secret;
+
 namespace detail {
+
+template <typename It>
+constexpr bool is_utf8(It it, It end);
+
+// The most bytes of a text value that a message shows.
+inline constexpr std::size_t shown_bytes = 100;
+
+// Text in quotes, for the error messages. The text can come from outside, so
+// a newline must not start a new line in a log, and an escape code must not
+// reach a terminal. Control characters, quotes and backslashes are escaped,
+// and so is each byte above 0x7F if the text is not well-formed UTF-8. Text
+// that is longer than `limit` is cut, and its size follows.
+inline std::string quoted(std::string_view s, std::size_t limit = std::string_view::npos) {
+    const auto byte = [](char c) { return static_cast<unsigned char>(c); };
+    const auto continues = [&](char c) { return (byte(c) & 0xC0) == 0x80; };
+    std::string_view shown = s.substr(0, limit);
+    if (shown.size() < s.size()) {
+        // Do not cut a UTF-8 character in two. It has at most 3 bytes after the first.
+        std::size_t end = limit;
+        while (end > 0 && limit - end < 3 && continues(s[end])) --end;
+        if (!continues(s[end])) shown = s.substr(0, end);
+    }
+    const bool utf8 = is_utf8(shown.begin(), shown.end());
+    std::string out = "\"";
+    for (std::size_t i = 0; i < shown.size(); ++i) {
+        const unsigned char c = byte(shown[i]);
+        // U+0080..U+009F are control characters too. In UTF-8 they start with C2.
+        const bool c1 = c == 0xC2 && i + 1 < shown.size() && byte(shown[i + 1]) < 0xA0;
+        const bool after_c1 = i > 0 && byte(shown[i - 1]) == 0xC2 && c < 0xA0;
+        if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\t') out += "\\t";
+        else if (c == '"' || c == '\\') { out += '\\'; out += shown[i]; }
+        else if (c < 0x20 || c == 0x7F || (c > 0x7F && (!utf8 || c1 || after_c1))) {
+            constexpr std::string_view hex = "0123456789ABCDEF";
+            out += "\\x";
+            out += hex[c >> 4];
+            out += hex[c & 0xF];
+        } else {
+            out += shown[i];
+        }
+    }
+    out += '"';
+    if (shown.size() < s.size()) out += "... (" + std::to_string(s.size()) + " bytes)";
+    return out;
+}
 
 // Text that is safe to read: a std::string, a std::string_view, and so on. A
 // `const char*` is not in this group, because it may be null. Neither is
@@ -138,6 +186,13 @@ namespace detail {
 template <typename V>
 concept text = std::is_convertible_v<const V&, std::string_view> && !std::is_pointer_v<V> &&
                !std::is_null_pointer_v<V>;
+
+// True for Secret, for a combinator that has it, and for a Validated type
+// that has it.
+template <typename Rule>
+constexpr bool is_secret = std::is_same_v<Rule, Secret>;
+template <template <typename...> typename Combinator, typename... Rules>
+constexpr bool is_secret<Combinator<Rules...>> = (is_secret<Rules> || ...);
 
 // A value as text, for the error messages. Floating point uses std::format
 // when the library has it: 1e9 prints as "1e+09" and 0.1 as "0.1", not as
@@ -156,7 +211,7 @@ std::string to_text(const V& v) {
     if constexpr (std::is_null_pointer_v<V>) {
         return "null";
     } else if constexpr (text<V>) {
-        return "\"" + std::string(std::string_view(v)) + "\"";
+        return quoted(std::string_view(v));
     } else if constexpr (std::is_convertible_v<const V&, const char*>) {
         const char* const p = v;
         return p == nullptr ? "null" : to_text(std::string_view(p));
@@ -169,12 +224,17 @@ std::string to_text(const V& v) {
 
 }  // namespace detail
 
-// The error message prints the value when it is a number or an enum, and
-// quotes it when it is text (std::string, std::string_view). Otherwise it says
-// only "value" (structs, see Slice in examples/domain.hpp, and pointers).
+// The error message prints the value when it is a number or an enum,
+// and quotes it when it is text (std::string, std::string_view).
+// Otherwise it says only "value" (structs, see Slice in examples/domain.hpp,
+// pointers, and a type with the rule Secret).
 template <typename T>
 std::string describe_value(const T& v) {
-    if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::text<T>) {
+    if constexpr (detail::is_secret<T>) {
+        return "value";
+    } else if constexpr (detail::text<T>) {
+        return "value " + detail::quoted(std::string_view(v), detail::shown_bytes);
+    } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T>) {
         return "value " + detail::to_text(v);
     } else {
         return "value";
@@ -200,6 +260,9 @@ concept number = !std::is_class_v<N> && requires(N n) { n * 1; };
 
 template <typename T, RuleFor<T>... Rules>
 void takes_validated(const Validated<T, Rules...>&);
+
+template <typename T, RuleFor<T>... Rules>
+constexpr bool is_secret<Validated<T, Rules...>> = (is_secret<Rules> || ...);
 
 // U is not T, reads as a number, and converts to T, which is an integer. The
 // conversion can change the value, so Validated runs FitsIn<T> before it. The
@@ -237,11 +300,16 @@ template <typename T, RuleFor<T>... Rules>   // every Rule must satisfy RuleFor<
 class Validated {
     T value_;
 
+    // True if the messages must not show the value: this type has the rule
+    // Secret, or the value comes from a type that has it.
+    template <typename From>
+    static constexpr bool hides = (detail::is_secret<Rules> || ...) || detail::is_secret<From>;
+
     // Runs one rule. Fails the build at compile time, throws at runtime.
-    template <typename Rule>
+    template <typename Rule, bool Hide>
     static constexpr void enforce([[maybe_unused]] const auto& v) {
 #if defined(__cpp_exceptions)
-        if (std::optional<std::string> reason; fails<Rule>(v, reason)) throw std::invalid_argument(*reason);
+        if (std::optional<std::string> reason; fails<Rule, Hide>(v, reason)) throw std::invalid_argument(*reason);
 #else
         // A static_assert, because Clang 20 and older reject a `throw` here even
         // when nothing uses this function.
@@ -253,35 +321,55 @@ class Validated {
     // Runs one rule. Returns true and sets `reason` if the rule fails. Fails
     // the build at compile time, because the message needs std::to_string or
     // std::format, and neither one is constexpr.
-    template <typename Rule>
+    template <typename Rule, bool Hide>
     static constexpr bool fails(const auto& v, std::optional<std::string>& reason) {
         if (Rule::passes(v)) return false;
         if (std::is_constant_evaluated()) {
             rule_violated<Rule>();
         } else {
-            reason = describe_value(v) + ": expected " + Rule::requirement();
+            reason = (Hide ? "value" : describe_value(v)) + ": expected " + Rule::requirement();
         }
         return true;
     }
 
     // Converts a number of another type to T. Fails if T cannot represent it.
+    template <bool Hide>
     static constexpr T converted(auto n) {
-        enforce<FitsIn<T>>(n);
+        enforce<FitsIn<T>, Hide>(n);
         return static_cast<T>(n);
     }
 
     // Runs every rule in order. The comma fold expands to
     //     enforce<Rule1>(v), enforce<Rule2>(v), ...
+    template <bool Hide>
     static constexpr T checked(T v) {
-        (enforce<Rules>(v), ...);
+        (enforce<Rules, Hide>(v), ...);
         return v;   // a move, as for any parameter
     }
 
     // Runs only the rules that a Validated<T, Proven...> did not already run.
     template <typename... Proven>
     static constexpr T checked_beyond(T v) {
-        ([&] { if constexpr (!one_of<Rules, Proven...>) enforce<Rules>(v); }(), ...);
+        ([&] {
+            if constexpr (!one_of<Rules, Proven...>) enforce<Rules, hides<Validated<T, Proven...>>>(v);
+        }(), ...);
         return v;
+    }
+
+    // Runs every rule in order. Returns the message of the first one that fails.
+    template <bool Hide>
+    static constexpr std::optional<std::string> first_failure(const T& v) {
+        std::optional<std::string> reason;
+        static_cast<void>((fails<Rules, Hide>(v, reason) || ...));
+        return reason;
+    }
+
+    // The same for a number of another type, with FitsIn<T> first.
+    template <bool Hide>
+    static constexpr std::optional<std::string> first_failure_of(auto n) {
+        std::optional<std::string> reason;
+        if (fails<FitsIn<T>, Hide>(n, reason)) return reason;
+        return first_failure<Hide>(static_cast<T>(n));
     }
 
     struct already_checked {};
@@ -301,7 +389,7 @@ public:
     // Throwing constructor. `explicit`, so a raw T never becomes a Validated by
     // accident. Every conversion is a visible decision to run the checks.
     // Takes T by value and moves it, so T can be a std::unique_ptr.
-    constexpr explicit Validated(T v) : value_(checked(std::move(v))) {}
+    constexpr explicit Validated(T v) : value_(checked<hides<T>>(std::move(v))) {}
 
     // The same for a number of another type, when T is an integer. A value that
     // T cannot represent fails, and the message has the value as it came in:
@@ -309,7 +397,7 @@ public:
     // function below has this form too. Each one reads `u` one time, because
     // `u` can be a std::atomic.
     template <detail::other_number<T> U>
-    constexpr explicit Validated(const U& u) : value_(checked(converted(+u))) {}
+    constexpr explicit Validated(const U& u) : value_(checked<hides<U>>(converted<hides<U>>(+u))) {}
 
     // Non-throwing constructor, for input you do not trust.
     static constexpr std::optional<Validated> try_from(T v) {
@@ -332,25 +420,17 @@ public:
     // if every rule passes. A passing constant gives std::nullopt at compile
     // time. A failing constant fails the build and names the rule, as the
     // constructor does.
-    static constexpr std::optional<std::string> violation(const T& v) {
-        std::optional<std::string> reason;
-        static_cast<void>((fails<Rules>(v, reason) || ...));
-        return reason;
-    }
+    static constexpr std::optional<std::string> violation(const T& v) { return first_failure<hides<T>>(v); }
 
     template <detail::other_number<T> U>
-    static constexpr std::optional<std::string> violation(const U& u) {
-        const auto n = +u;
-        std::optional<std::string> reason;
-        if (fails<FitsIn<T>>(n, reason)) return reason;
-        return violation(static_cast<T>(n));
-    }
+    static constexpr std::optional<std::string> violation(const U& u) { return first_failure_of<hides<U>>(+u); }
 
     // The same for narrowing. Runs only the rules the other type lacks.
     template <RuleFor<T>... Proven>
     static constexpr std::optional<std::string> violation(const Validated<T, Proven...>& other) {
         std::optional<std::string> reason;
-        static_cast<void>(((!one_of<Rules, Proven...> && fails<Rules>(other.get(), reason)) || ...));
+        constexpr bool hide = hides<Validated<T, Proven...>>;
+        static_cast<void>(((!one_of<Rules, Proven...> && fails<Rules, hide>(other.get(), reason)) || ...));
         return reason;
     }
 
@@ -365,7 +445,7 @@ public:
     template <detail::other_number<T> U>
     static constexpr std::expected<Validated, std::string> check(const U& u) {
         const auto n = +u;
-        if (auto reason = violation(n)) return std::unexpected(std::move(*reason));
+        if (auto reason = first_failure_of<hides<U>>(n)) return std::unexpected(std::move(*reason));
         return Validated{static_cast<T>(n), already_checked{}};
     }
 
@@ -736,6 +816,18 @@ struct Named {
     static constexpr std::string_view description = Description.view();
     static constexpr bool passes(const auto& v) { return Rule::passes(v); }
     static std::string requirement() { return Description.data; }
+};
+
+template <typename Rule, fixed_string Description>
+constexpr bool detail::is_secret<Named<Rule, Description>> = detail::is_secret<Rule>;
+
+// Passes always. The error messages of a type with this rule do not show the
+// value: "value: expected of size >= 8". For passwords, tokens and keys. It
+// hides the value and not the rules, so put a rule that holds a secret, such
+// as an InVar over a list of tokens, in Named.
+struct Secret {
+    static constexpr bool passes(const auto&) { return true; }
+    static std::string requirement() { return "a secret"; }
 };
 
 // Named combinations, so the intent reads at the use site.

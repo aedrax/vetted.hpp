@@ -9,12 +9,20 @@ next version.
 
 ## 0.6.1 - 2026-12-29
 
+### Added
+
+- `Secret`, a rule that keeps the value out of the messages, for passwords and
+  keys.
+
 ### Fixed
 
 - Without exceptions, the header compiles on Clang 20 and older. Those
   versions rejected the `throw` even when nothing used the constructor.
 - `MultipleOf<-1>`, or `MultipleOfVar` with a variable of -1, does not stop the
   program when the value is the smallest integer of its type.
+- A message is safe to log. Control characters, quotes and backslashes in a
+  text value are escaped, and text over 100 bytes is cut. Before, a newline
+  or a terminal escape code in the input went into the message as it was.
 - The header has the text of the license, so a copy of that one file is enough.
 
 ## 0.6.0 - 2026-12-29

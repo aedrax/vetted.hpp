@@ -328,6 +328,67 @@ void test_messages() {
     CHECK(vetted::describe_value(Header{}) == "value");
 }
 
+// ---------------------------------------------------------------------------
+// 6. A message is safe to log.
+// ---------------------------------------------------------------------------
+
+using AnyText = Validated<std::string, Satisfies<[](const auto&) { return false; }, "nothing">>;
+
+std::string shown(const std::string& text) {
+    const std::string message = AnyText::violation(text).value();
+    return message.substr(0, message.rfind(": expected"));
+}
+
+using Password = Validated<std::string, Secret, SizeAtLeast<8>>;
+using Pin      = Validated<int, Secret, Between<0, 999999>>;
+
+void test_safe_messages() {
+    // Text from outside cannot start a new line or send an escape code.
+    CHECK(shown("a\nERROR forged\r\t") == "value \"a\\nERROR forged\\r\\t\"");
+    CHECK(shown("\x1b[31m\x7f") == "value \"\\x1B[31m\\x7F\"");
+    CHECK(shown("say \"hi\" \\") == "value \"say \\\"hi\\\" \\\\\"");
+    CHECK(shown(std::string("a\0b", 3)) == "value \"a\\x00b\"");
+    // UTF-8 stays as it is, except for its control characters (U+009B here).
+    CHECK(shown("caf\xC3\xA9") == "value \"caf\xC3\xA9\"");
+    CHECK(shown("\xC2\x9B" "31m \xC2\xA9") == "value \"\\xC2\\x9B31m \xC2\xA9\"");
+    CHECK(shown("caf\xE9") == "value \"caf\\xE9\"");
+
+    // Long text is cut, and not in the middle of a character.
+    const std::string hundred(100, 'x');
+    CHECK(shown(hundred) == "value \"" + hundred + "\"");
+    CHECK(shown(hundred + "y") == "value \"" + hundred + "\"... (101 bytes)");
+    const std::string euro = "\xE2\x82\xAC";
+    CHECK(shown(hundred.substr(1) + euro) == "value \"" + hundred.substr(1) + "\"... (102 bytes)");
+    CHECK(shown(hundred.substr(2) + euro) == "value \"" + hundred.substr(2) + "\"... (101 bytes)");
+    CHECK(shown(hundred.substr(3) + euro + "y") == "value \"" + hundred.substr(3) + euro + "\"... (101 bytes)");
+    CHECK(shown(std::string(200, '\x80')).ends_with("\"... (200 bytes)"));
+
+    // A secret does not get into a message, whichever way it comes in.
+    const std::string message = "value: expected of size >= 8";
+    CHECK(Password::violation("hunter2") == message);
+    CHECK(thrown([] { return Password{"hunter2"}; }) == message);
+    CHECK(Password::With<SizeAtLeast<12>>::violation(Password{"hunter2hunter2"}) == std::nullopt);
+    CHECK(Password::With<SizeAtLeast<12>>::violation(Password{"hunter22"}) == "value: expected of size >= 12");
+    // To a type with no Secret.
+    using Long = Validated<std::string, SizeAtLeast<12>>;
+    CHECK(Long::violation(Password{"hunter22"}) == "value: expected of size >= 12");
+    CHECK(thrown([] { return Long{Password{"hunter22"}}; }) == "value: expected of size >= 12");
+    using Small = Validated<int16_t, AtMost<10>>;
+    CHECK(Small::violation(Pin{123456}) == "value: expected representable in a signed 16-bit integer");
+    CHECK(Small::violation(Pin{1234}) == "value: expected <= 10");
+    CHECK(thrown([] { return Small{Pin{1234}}; }) == "value: expected <= 10");
+    CHECK(Pin::violation(int64_t{1} << 40) == "value: expected representable in a signed 32-bit integer");
+    // Inside a combinator.
+    CHECK(Either<Password, Long>::violation("hunter2")->starts_with("value: "));
+    CHECK(Validated<int, Named<AllOf<Secret, Positive>, "a key">>::violation(-7) == "value: expected a key");
+    CHECK(vetted::describe_value(Pin{1234}) == "value");
+#if defined(__cpp_lib_expected)
+    CHECK(Password::check("hunter2").error() == message);
+    CHECK(Small::check(Pin{1234}).error() == "value: expected <= 10");
+    CHECK(Long::check(Password{"hunter22"}).error() == "value: expected of size >= 12");
+#endif
+}
+
 }  // namespace
 
 int main() {
@@ -336,6 +397,7 @@ int main() {
     test_read_out();
     test_moves();
     test_messages();
+    test_safe_messages();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

@@ -165,6 +165,14 @@ Quantity::violation(raw);        // "value 65537: expected representable in a si
 Percent::try_from(3.99);         // nullopt, not 3
 ```
 
+The message is safe to log. Control characters in text are escaped, text over
+100 bytes is cut, and a type with the rule `Secret` does not show its value:
+
+```cpp
+using Password = Validated<std::string, Secret, SizeAtLeast<8>>;
+Password::violation("hunter2");   // "value: expected of size >= 8"
+```
+
 Each one also takes a less refined `Validated` type and runs only the rules
 that type did not prove. See [Refining a type](#refining-a-type).
 
@@ -201,6 +209,7 @@ rules). A program can walk them to make a JSON Schema, CLI help or docs. See
 | `PortNumber` | `1 <= v <= 65535` | with `Hostname` or `IpAddress` |
 | `AllOf<R...>`, `AnyOf<R...>`, `Not<R>` | combine other rules | anything the rules above cannot say alone |
 | `Named<R, "text">` | `R` passes; the message says `"text"` | a readable message for a nested combinator |
+| `Secret` | always. The messages do not show the value. | passwords, tokens, keys |
 | `Satisfies<lambda, "text">` | the lambda returns true | one-off rules that do not deserve a struct |
 
 For containers, any `T` with a `size()` that you can iterate: strings,
