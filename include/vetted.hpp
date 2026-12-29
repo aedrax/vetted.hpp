@@ -349,8 +349,8 @@ constexpr bool representable(N n) {
         // out of range, so test the range first. `end` is one more than the
         // largest U. It is a power of two, so it is exact.
         using F = std::common_type_t<N, double>;
-        constexpr F first = static_cast<F>(std::numeric_limits<U>::min());
-        constexpr F end   = static_cast<F>(std::numeric_limits<U>::max() / 2 + 1) * 2;
+        constexpr F first = static_cast<F>((std::numeric_limits<U>::min)());
+        constexpr F end   = static_cast<F>((std::numeric_limits<U>::max)() / 2 + 1) * 2;
         const F f = static_cast<F>(n);
         return f >= first && f < end && static_cast<F>(static_cast<U>(f)) == f;
     }

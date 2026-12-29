@@ -7,6 +7,13 @@ The versions before 0.5.0 have no git tag. For those, the date is the day
 `project()` changed to that version, and the list has the changes up to the
 next version.
 
+## Unreleased
+
+### Fixed
+
+- The header compiles after `<windows.h>`, which defines `min` and `max` as
+  macros. 0.6.0 and 0.6.1 do not.
+
 ## 0.6.1 - 2026-12-29
 
 ### Changes that can break your code
