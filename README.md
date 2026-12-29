@@ -222,7 +222,7 @@ vectors, arrays, spans.
 | `SizeBetween<Lo, Hi>` | both bounds inclusive |
 | `Each<R>` | every element passes `R`, for example `Each<Between<0, 100>>` |
 | `Sorted` | ascending, equal neighbours allowed |
-| `Unique` | no two elements equal |
+| `Unique` | no two elements equal. Compares every pair, so put a size limit before it: `SizeAtMost<1000>, Unique`. |
 
 For text, any `T` that converts to `std::string_view`. The named shapes check
 the form of the text, at compile time when it is a constant. They do not

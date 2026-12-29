@@ -950,7 +950,9 @@ struct Sorted {
 };
 
 // No two elements equal. Compares every pair, so it is O(n^2). That is fine
-// for the lookup tables and short lists it is meant for.
+// for the lookup tables and short lists it is meant for. For a list from
+// outside, put a size limit before it, such as SizeAtMost<1000>: 100,000
+// elements take most of a second.
 struct Unique {
     static constexpr bool passes(const auto& c) {
         for (auto i = std::begin(c); i != std::end(c); ++i) {
