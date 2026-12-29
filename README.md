@@ -131,6 +131,7 @@ note: because 'Rule::requirement()' would be invalid: no member named 'requireme
 | `Quantity::try_from(v)` | Untrusted input: user text, network, files | Returns `std::nullopt` |
 | `Quantity::check(v)` (C++23) | Untrusted input, when you must report why it failed | Returns `std::unexpected` with the message, for example `value 5000: expected <= 1000` |
 | `Quantity::violation(v)` | The same, in C++20, where there is no `std::expected` | Returns the message. Returns `std::nullopt` if every rule passes. Makes no value. |
+| `Quantity::violations(v)` | A form that shows every problem at one time | Returns a `std::vector` with the message of each rule that fails. Makes no value. |
 
 `check` exists when the standard library defines `__cpp_lib_expected`. The
 message is the same text that the exception gives: the value, then
@@ -146,6 +147,10 @@ if (auto reason = Quantity::violation(raw)) {   // C++20
     log_rejected(*reason);
 }
 ```
+
+`violations` does not stop at the first failure, so each rule must be safe for a
+value that failed the rules before it. `NotNull` is the exception: if it fails,
+the rules after it do not run.
 
 `try_from`, `check` and `violation` do not throw when a rule fails. Only a
 failed allocation for the message can throw `std::bad_alloc`. Like
@@ -220,7 +225,7 @@ vectors, arrays, spans.
 | `NonEmpty` | `size() != 0` |
 | `SizeIs<N>`, `SizeAtLeast<N>`, `SizeAtMost<N>` | `size()` compared with `N` |
 | `SizeBetween<Lo, Hi>` | both bounds inclusive |
-| `Each<R>` | every element passes `R`, for example `Each<Between<0, 100>>` |
+| `Each<R>` | every element passes `R`, for example `Each<Between<0, 100>>`. The message has the index of the element that fails, from 0. |
 | `Sorted` | ascending, equal neighbours allowed |
 | `Unique` | no two elements equal. Compares every pair, so put a size limit before it: `SizeAtMost<1000>, Unique`. |
 

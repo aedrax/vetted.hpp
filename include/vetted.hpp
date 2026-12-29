@@ -43,6 +43,7 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <vector>
 #include <version>
 
 #if defined(__cpp_lib_expected)
@@ -90,7 +91,8 @@ namespace vetted {
 //
 // Validated::violation(v) gives the reason without a value: the message of
 // the first rule that fails, or std::nullopt. Use it in C++20, where there is
-// no std::expected. try_from, check and violation do not throw when a rule
+// no std::expected. Validated::violations(v) gives the message of every rule
+// that fails. try_from, check and violation do not throw when a rule
 // fails. (A failed allocation for the message can throw std::bad_alloc.)
 //
 // A type can take more rules without a repeat of the rules it has, and two
@@ -269,6 +271,21 @@ std::string describe_value(const T& v) {
     }
 }
 
+namespace detail {
+
+// The message for a value that fails Rule. A rule can make the whole message
+// from the value, with a function `failure`. Each does, to say which element.
+template <typename Rule, bool Hide>
+std::string failure(const auto& v) {
+    if constexpr (requires { Rule::template failure<Hide>(v); }) {
+        return Rule::template failure<Hide>(v);
+    } else {
+        return (Hide ? "value" : describe_value(v)) + ": expected " + Rule::requirement();
+    }
+}
+
+}  // namespace detail
+
 // True if Rule is one of Others. Rules are compared as types, so Between<0, 100>
 // and the pair AtLeast<0>, AtMost<100> count as different rules.
 template <typename Rule, typename... Others>
@@ -371,7 +388,7 @@ class Validated {
         if (std::is_constant_evaluated()) {
             rule_violated<Rule>();
         } else {
-            reason = (Hide ? "value" : describe_value(v)) + ": expected " + Rule::requirement();
+            reason = detail::failure<Rule, Hide>(v);
         }
         return true;
     }
@@ -414,6 +431,30 @@ class Validated {
         std::optional<std::string> reason;
         if (fails<FitsIn<T>, Hide>(n, reason)) return reason;
         return first_failure<Hide>(static_cast<T>(n));
+    }
+
+    // Runs every rule that is not in Proven, and keeps each message. Stops if
+    // NotNull fails, because the rules after it read through the pointer.
+    template <bool Hide, typename... Proven>
+    static constexpr std::vector<std::string> all_failures(const T& v) {
+        std::vector<std::string> reasons;
+        const auto stops = [&]<typename Rule>(std::type_identity<Rule>) {
+            std::optional<std::string> reason;
+            if (one_of<Rule, Proven...> || !fails<Rule, Hide>(v, reason)) return false;
+            reasons.push_back(std::move(*reason));
+            return std::is_same_v<Rule, NotNull>;
+        };
+        static_cast<void>((stops(std::type_identity<Rules>{}) || ...));
+        return reasons;
+    }
+
+    // The same for a number of another type. If T cannot represent it, that is
+    // the only message, because the rules take a T.
+    template <bool Hide>
+    static constexpr std::vector<std::string> all_failures_of(auto n) {
+        std::optional<std::string> reason;
+        if (fails<FitsIn<T>, Hide>(n, reason)) return {std::move(*reason)};
+        return all_failures<Hide>(static_cast<T>(n));
     }
 
     struct already_checked {};
@@ -489,6 +530,20 @@ public:
         constexpr bool hide = hides<Validated<T, Proven...>>;
         static_cast<void>(((!one_of<Rules, Proven...> && fails<Rules, hide>(other.get(), reason)) || ...));
         return reason;
+    }
+
+    // The message of every rule that fails, to show all the problems at one
+    // time. Empty if the value passes. It does not stop at the first failure, so
+    // each rule must be safe for a value that failed the rules before it.
+    // NotNull is the exception: the rules after it do not run on a null pointer.
+    static constexpr std::vector<std::string> violations(argument v) { return all_failures<hides<T>>(v); }
+    template <detail::other_number<T> U>
+    static constexpr std::vector<std::string> violations(U u) { return all_failures_of<hides<U>>(+u); }
+    template <detail::number_holder<T> U>
+    static constexpr std::vector<std::string> violations(const U& u) { return all_failures_of<hides<U>>(+u); }
+    template <RuleFor<T>... Proven>
+    static constexpr std::vector<std::string> violations(const Validated<T, Proven...>& other) {
+        return all_failures<hides<Validated<T, Proven...>>, Proven...>(other.get());
     }
 
 #if defined(__cpp_lib_expected)
@@ -1046,6 +1101,18 @@ struct Each {
         return true;
     }
     static std::string requirement() { return "each element " + Rule::requirement(); }
+    // "element 2: value 300: expected >= 0 and <= 100". The first element is 0.
+    template <bool Hide>
+    static std::string failure(const auto& c) {
+        std::size_t index = 0;
+        for (const auto& element : c) {
+            if (!Rule::passes(element)) {
+                return "element " + std::to_string(index) + ": " + detail::failure<Rule, Hide>(element);
+            }
+            ++index;
+        }
+        return "value: expected " + requirement();
+    }
 };
 
 // Ascending, equal neighbours allowed. Add Unique for strictly ascending.

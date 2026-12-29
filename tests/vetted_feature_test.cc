@@ -219,6 +219,54 @@ void test_standard_library() {
 #endif
 }
 
+// ---------------------------------------------------------------------------
+// 5. Every failure, and the element that failed
+// ---------------------------------------------------------------------------
+
+using Messages = std::vector<std::string>;
+using Username = Validated<std::string, SizeAtLeast<5>, OnlyChars<"abcdef">, StartsWith<"a">>;
+
+struct FirstIsPositive {
+    static constexpr bool passes(const int* p) { return *p > 0; }
+    static std::string requirement() { return "a pointer to a positive number"; }
+};
+
+#if defined(__cpp_lib_constexpr_vector) && defined(__cpp_lib_constexpr_string)
+static_assert(Quantity::violations(5).empty());
+#endif
+
+void test_all_failures() {
+    CHECK(Username::violations("abcde").empty());
+    CHECK(Username::violations("bz") == Messages{"value \"bz\": expected of size >= 5",
+                                                "value \"bz\": expected only characters from \"abcdef\"",
+                                                "value \"bz\": expected starting with \"a\""});
+    using Slot = Validated<int16_t, Positive, MultipleOf<15>, AtMost<480>>;
+    CHECK(Slot::violations(500) == Messages{"value 500: expected a multiple of 15", "value 500: expected <= 480"});
+    CHECK(Slot::violations(70000) == Messages{"value 70000: expected representable in a signed 16-bit integer"});
+    CHECK(Slot::violations(Validated<int, Positive>{500}).size() == 2);
+    // Only the rules that the source did not prove.
+    CHECK(Slot::violations(Validated<int16_t, MultipleOf<15>>{int16_t{-15}}) == Messages{"value -15: expected > 0"});
+    // The rules after NotNull do not read through a null pointer.
+    CHECK(Validated<const int*, NotNull, FirstIsPositive>::violations(nullptr) == Messages{"value: expected not null"});
+    CHECK(Validated<std::string, Secret, SizeAtLeast<8>, Contains<"!">>::violations("hunter2") ==
+          Messages{"value: expected of size >= 8", "value: expected containing \"!\""});
+}
+
+void test_element() {
+    using Scores = Validated<std::vector<int>, NonEmpty, Each<Between<0, 100>>>;
+    CHECK(Scores::violation({1, 2, 300}) == "element 2: value 300: expected >= 0 and <= 100");
+    CHECK(Scores::violation({}) == "value: expected non-empty");
+    using Grid = Validated<std::vector<std::vector<int>>, Each<Each<Positive>>>;
+    CHECK(Grid::violation({{1}, {2, 3, 0}}) == "element 1: element 2: value 0: expected > 0");
+    using Hosts = Validated<std::vector<std::string>, Each<Hostname>>;
+    CHECK(Hosts::violation({"a.com", "b c"}) == "element 1: value \"b c\": expected a hostname");
+    // A secret stays out of the message, on the list or on its elements.
+    CHECK(Validated<std::vector<int>, Secret, Each<Positive>>::violation({-7}) == "element 0: value: expected > 0");
+    CHECK(Validated<std::vector<KeyPin>, Each<AtMost<5>>>::violation({KeyPin{77}}) == "element 0: value: expected <= 5");
+    CHECK(Validated<std::vector<int>, Named<Each<Positive>, "positive scores">>::violation({-7}) ==
+          "value: expected positive scores");
+}
+
 }  // namespace
 
 int main() {
@@ -226,6 +274,8 @@ int main() {
     test_pointers();
     test_text_list();
     test_standard_library();
+    test_all_failures();
+    test_element();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

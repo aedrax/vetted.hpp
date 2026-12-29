@@ -129,6 +129,7 @@ void test_not_representable() {
     CHECK(Quantity::try_from(wire.quantity) == Quantity{250});
     CHECK(Quantity{wire.quantity} == 250 && !Quantity::violation(wire.quantity));
     CHECK(!Validated<int32_t, Positive>::violation(wire.quantity));
+    CHECK(Validated<int32_t, Positive>::violations(wire.quantity).empty());
 
 #if defined(__cpp_lib_expected)
     CHECK(Quantity::check(raw).error() == message);

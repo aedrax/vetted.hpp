@@ -324,6 +324,10 @@ value.
 It hides the value and not the rules, so put a rule that holds a secret in
 `Named`: `Named<InVar<api_keys>, "a known key">`.
 
+`Each` says which element failed, from 0:
+`element 2: value 300: expected >= 0 and <= 100`. Inside `AllOf`, `AnyOf`, `Not`
+or `Named`, the message is about the whole container.
+
 The values in a rule print the same way: `one of {0 2}` for
 `In<Color::kRed, Color::kBlue>`, and `one of {"debug" "info"}` for an `InVar`
 over a container of strings. Use `Named` to give the names of an enum:

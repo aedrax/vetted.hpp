@@ -22,6 +22,10 @@ next version.
   before. Write `p.get().use_count()` for `p->use_count()`.
 - `std::move(v).take()` moves the value out, for example to take a
   `std::unique_ptr` back.
+- `violations(v)` returns the message of every rule that fails.
+- The message of `Each` says which element failed:
+  `element 2: value 300: expected >= 0 and <= 100`. Before, it was
+  `value: expected each element >= 0 and <= 100`.
 - `InText<"debug", "info">` and `NotInText`, for a fixed list of strings.
 - `std::hash` and `std::formatter` for a `Validated` type, if its `T` has them.
   If you made a partial specialization of your own for all `Validated` types,
