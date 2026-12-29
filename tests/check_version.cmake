@@ -32,6 +32,9 @@ expect("GIT_TAG in README.md" "${git_tag}" "v${version}")
 read_first(package README.md "find_package\\(vetted ([0-9.]+)")
 expect("find_package in README.md" "${package}" "${minor_version}")
 
+read_first(port packaging/vcpkg/vetted-hpp/vcpkg.json "\"version\": \"([^\"]+)\"")
+expect("The version in vcpkg.json" "${port}" "${version}")
+
 read_first(release CHANGELOG.md "\n## ([0-9][^ \n]*)")
 expect("The newest release in CHANGELOG.md" "${release}" "${version}")
 

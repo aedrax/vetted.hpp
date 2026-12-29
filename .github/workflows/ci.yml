@@ -17,6 +17,24 @@ jobs:
       - uses: actions/checkout@v7
       - run: cmake "-DTAG=$TAG" -P tests/check_version.cmake
 
+  # Runs only for a tag, after every test passes. The notes are the section of
+  # this version in CHANGELOG.md.
+  release:
+    name: Create the GitHub release
+    if: github.ref_type == 'tag'
+    needs: [tag, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: awk -v version="${TAG#v}" '/^## /{found = ($2 == version); next} found' CHANGELOG.md > notes.md
+      - run: gh release create "$TAG" include/vetted.hpp --verify-tag --title "$TAG" --notes-file notes.md
+
   test:
     name: ${{ matrix.toolchain.cxx }}, C++${{ matrix.standard }}${{ matrix.toolchain.flags && ', sanitizers' || '' }}
     runs-on: ${{ matrix.toolchain.os }}

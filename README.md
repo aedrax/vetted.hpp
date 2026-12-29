@@ -91,9 +91,18 @@ The header gives its version as `VETTED_VERSION_MAJOR`, `VETTED_VERSION_MINOR`
 and `VETTED_VERSION_PATCH`. [CHANGELOG.md](CHANGELOG.md) lists the changes in
 each release.
 
-For a vcpkg port, pass `-DVETTED_BUILD_EXAMPLES=OFF -DVETTED_BUILD_TESTS=OFF`.
-vcpkg builds the port as the top-level project, so the example and the tests
-are on by default.
+For vcpkg and Conan, a checkout of this repository has a port and a recipe. The
+library is not in the public registry of either one. Both give the target
+`vetted::vetted`, from `find_package(vetted)`:
+
+```sh
+vcpkg install vetted-hpp --overlay-ports=path/to/vetted.hpp/packaging/vcpkg
+conan create path/to/vetted.hpp -s compiler.cppstd=20   # then require vetted-hpp/<version>
+```
+
+For a port of your own, pass `-DVETTED_BUILD_EXAMPLES=OFF
+-DVETTED_BUILD_TESTS=OFF`. A package manager builds the library as the top-level
+project, so the example and the tests are on by default.
 
 The snippets below assume `using namespace vetted;`, as the example code does.
 
@@ -401,7 +410,8 @@ cmake -S . -B build -DDEMO_COMPILE_ERROR=ON && cmake --build build
 | `examples/domain.hpp` | The example's types: `Quantity`, `ChunkSize`, `ShippingDays`, ... one line each, plus structs of them |
 | `examples/main.cc` | The call chain before and after, the parsing boundary, and the demo |
 | `tests/` | The tests: messages, readable rules, text, pointers and parsing, the version, past bugs, and a build with `-fno-exceptions` |
-| `docs/` | Rules in depth, a schema from the rules, validated types in structs, JSON, and the safety and performance notes |
+| `docs/` | Rules in depth, a schema from the rules, validated types in structs, JSON, the safety and performance notes, and how to make a release |
+| `packaging/`, `conanfile.py` | The vcpkg port and the Conan recipe |
 | `CHANGELOG.md` | The changes in each release |
 
 ## FAQ

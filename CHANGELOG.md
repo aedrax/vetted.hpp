@@ -17,6 +17,8 @@ next version.
   none of these.
 - `for_each_violation(v, visit)` calls `visit(rule)` for each rule that fails.
   Use it for error codes and translated messages.
+- [docs/json.md](docs/json.md) shows how to read and write JSON.
+- A vcpkg port and a Conan recipe, for use from a checkout.
 
 ## 0.6.2 - 2026-12-29
 

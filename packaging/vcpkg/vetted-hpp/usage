@@ -1,0 +1,4 @@
+vetted-hpp provides a CMake target:
+
+    find_package(vetted CONFIG REQUIRED)
+    target_link_libraries(main PRIVATE vetted::vetted)
