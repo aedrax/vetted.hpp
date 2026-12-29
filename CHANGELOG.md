@@ -15,6 +15,7 @@ next version.
   versions rejected the `throw` even when nothing used the constructor.
 - `MultipleOf<-1>`, or `MultipleOfVar` with a variable of -1, does not stop the
   program when the value is the smallest integer of its type.
+- The header has the text of the license, so a copy of that one file is enough.
 
 ## 0.6.0 - 2026-12-29
 

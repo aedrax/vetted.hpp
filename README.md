@@ -72,7 +72,8 @@ measurements and the caveats.
 
 ## Using it
 
-Copy `include/vetted.hpp` into your project, or add it with CMake:
+Copy `include/vetted.hpp` into your project. The license is in the file, so
+nothing else has to go with it. Or add it with CMake:
 
 ```cmake
 include(FetchContent)
