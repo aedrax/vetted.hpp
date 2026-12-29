@@ -30,6 +30,7 @@
 #define VETTED_VERSION_PATCH 1
 
 #include <array>
+#include <charconv>
 #include <compare>
 #include <concepts>
 #include <cstddef>
@@ -40,6 +41,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -309,6 +311,12 @@ void takes_validated(const Validated<T, Rules...>&);
 template <typename T, RuleFor<T>... Rules>
 constexpr bool is_secret<Validated<T, Rules...>> = (is_secret<Rules> || ...);
 
+// A number type that std::from_chars can read. Not char or bool, because the
+// text for one of those is not clearly a number.
+template <typename T>
+concept parsable = std::is_arithmetic_v<T> && !std::same_as<T, bool> && !std::same_as<T, char> &&
+                   requires(const char* p, T& v) { std::from_chars(p, p, v); };
+
 // U is not T, reads as a number, and converts to T, which is an integer. The
 // conversion can change the value, so Validated runs FitsIn<T> before it. The
 // unary plus finds the number that a U holds.
@@ -509,6 +517,18 @@ public:
     }
     template <detail::number_holder<T> U>
     static constexpr std::optional<Validated> try_from(const U& u) { return try_from(+u); }
+
+    // The same for a number as text: Quantity::parse("250"). The whole text must
+    // be the number, as std::from_chars reads it: base 10, with no space and no
+    // plus sign. Returns std::nullopt if it is not, if T cannot hold it, or if a
+    // rule fails.
+    static constexpr std::optional<Validated> parse(std::string_view text) requires detail::parsable<T> {
+        T v{};
+        const char* const end = text.data() + text.size();
+        const auto [stop, error] = std::from_chars(text.data(), end, v);
+        if (error != std::errc{} || stop != end) return std::nullopt;
+        return try_from(v);
+    }
 
     // The reason for a failure, with no exception. Runs the rules in order
     // and returns the message of the first rule that fails, in the same text

@@ -46,8 +46,7 @@ becomes a `Quantity`.
 
 ```cpp
 std::optional<Quantity> parse_quantity(std::string_view text) {
-    int16_t raw = /* parse the digits */;
-    return Quantity::try_from(raw);   // nullopt if any rule fails
+    return Quantity::parse(text);   // nullopt if it is not a number, or if any rule fails
 }
 ```
 
@@ -129,6 +128,7 @@ note: because 'Rule::requirement()' would be invalid: no member named 'requireme
 |---|---|---|
 | `Quantity{v}` | The value must never be wrong: constants, config, computed values | Throws `std::invalid_argument`, for example `value 5000: expected <= 1000`. In a `constexpr` context, the build fails instead. |
 | `Quantity::try_from(v)` | Untrusted input: user text, network, files | Returns `std::nullopt` |
+| `Quantity::parse(text)` | A number that arrives as text: `"250"` | Returns `std::nullopt`, also if the text is not a number or `T` cannot hold it |
 | `Quantity::check(v)` (C++23) | Untrusted input, when you must report why it failed | Returns `std::unexpected` with the message, for example `value 5000: expected <= 1000` |
 | `Quantity::violation(v)` | The same, in C++20, where there is no `std::expected` | Returns the message. Returns `std::nullopt` if every rule passes. Makes no value. |
 | `Quantity::violations(v)` | A form that shows every problem at one time | Returns a `std::vector` with the message of each rule that fails. Makes no value. |
@@ -147,6 +147,10 @@ if (auto reason = Quantity::violation(raw)) {   // C++20
     log_rejected(*reason);
 }
 ```
+
+`parse` works for each number type that `std::from_chars` reads. The whole text
+must be the number: `" 250"`, `"+250"` and `"250 items"` fail. For a `double`,
+libc++ needs version 20.
 
 `violations` does not stop at the first failure, so each rule must be safe for a
 value that failed the rules before it. `NotNull` is the exception: if it fails,
@@ -483,10 +487,10 @@ the call is ambiguous. Pass `name.get()`.
 
 ### Can I build with exceptions disabled?
 
-Yes, if you use only `try_from`, `check` and `violation`. The throwing
-constructor contains a `throw`, and the compiler rejects it under
-`-fno-exceptions` only when you use it. The tests build one file with
-`-fno-exceptions` to keep this true.
+Yes, if you use only the functions that do not throw, such as `try_from`,
+`parse`, `check` and `violation`. The throwing constructor contains a `throw`,
+and the compiler rejects it under `-fno-exceptions` only when you use it. The
+tests build one file with `-fno-exceptions` to keep this true.
 
 ### Does it need C++20?
 

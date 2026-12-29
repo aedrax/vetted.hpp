@@ -1,4 +1,3 @@
-#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -118,12 +117,7 @@ void place_order(const Order& order) {
 // below this function gets a value it can trust.
 
 std::optional<Quantity> parse_quantity(std::string_view text) {
-    int16_t raw{};
-    auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), raw);
-    if (ec != std::errc{} || end != text.data() + text.size()) {
-        return std::nullopt;  // not a number at all
-    }
-    return Quantity::try_from(raw);  // a number, but does it pass the rules?
+    return Quantity::parse(text);  // nothing if it is not a number, or if a rule fails
 }
 
 // The same idea for a struct. A packed wire format holds raw integers, because

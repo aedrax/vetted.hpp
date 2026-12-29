@@ -267,6 +267,37 @@ void test_element() {
           "value: expected positive scores");
 }
 
+// ---------------------------------------------------------------------------
+// 6. A number as text
+// ---------------------------------------------------------------------------
+
+template <typename V>
+concept Parses = requires { V::parse("1"); };
+static_assert(Parses<Quantity> && Parses<Validated<uint8_t>> && Parses<Validated<int8_t>>);
+static_assert(!Parses<Name> && !Parses<Validated<bool>> && !Parses<Validated<char>>);
+
+// A template, so that the compiler skips the body where std::from_chars does not
+// read a double: libc++ before version 20.
+template <typename Price>
+void test_parse_fraction() {
+    if constexpr (Parses<Price>) {
+        CHECK(Price::parse("0.5") == Price{0.5} && Price::parse("1e3") == Price{1000.0});
+        CHECK(!Price::parse("nan") && !Price::parse("inf") && !Price::parse("1e999") && !Price::parse("0,5"));
+    }
+}
+
+void test_parse() {
+    CHECK(Quantity::parse("250") == Quantity{250});
+    CHECK(!Quantity::parse("5000") && !Quantity::parse("0") && !Quantity::parse("-3"));   // a rule fails
+    CHECK(!Quantity::parse("65537") && !Quantity::parse("99999999999999999999"));         // T cannot hold it
+    for (const char* text : {"", " 5", "5 ", "+5", "5x", "0x10", "5.0", "abc", "-"}) CHECK(!Quantity::parse(text));
+    CHECK(!Quantity::parse(std::string_view("5\0", 2)) && !Quantity::parse(std::string_view{}));
+    CHECK(Validated<int, NonZero>::parse("-7") == Validated<int, NonZero>{-7});
+    CHECK(Validated<int8_t>::parse("65").value().get() == 65);   // the number, not the character
+    CHECK(!Validated<unsigned>::parse("-1"));
+    test_parse_fraction<Validated<double, Finite, Positive>>();
+}
+
 }  // namespace
 
 int main() {
@@ -276,6 +307,7 @@ int main() {
     test_standard_library();
     test_all_failures();
     test_element();
+    test_parse();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

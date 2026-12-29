@@ -22,6 +22,7 @@ next version.
   before. Write `p.get().use_count()` for `p->use_count()`.
 - `std::move(v).take()` moves the value out, for example to take a
   `std::unique_ptr` back.
+- `parse(text)` makes a value from a number as text: `Quantity::parse("250")`.
 - `violations(v)` returns the message of every rule that fails.
 - The message of `Each` says which element failed:
   `element 2: value 300: expected >= 0 and <= 100`. Before, it was
