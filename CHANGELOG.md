@@ -16,6 +16,9 @@ next version.
 
 ### Fixed
 
+- A number from a field of a packed struct is read by value. In 0.6.0, a
+  number of another type was read through a reference, which is undefined
+  behavior for a misaligned field.
 - Without exceptions, the header compiles on Clang 20 and older. Those
   versions rejected the `throw` even when nothing used the constructor.
 - `MultipleOf<-1>`, or `MultipleOfVar` with a variable of -1, does not stop the

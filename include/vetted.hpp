@@ -292,14 +292,23 @@ constexpr bool is_secret<Validated<T, Rules...>> = (is_secret<Rules> || ...);
 
 // U is not T, reads as a number, and converts to T, which is an integer. The
 // conversion can change the value, so Validated runs FitsIn<T> before it. The
-// unary plus finds the number that a U holds: a long, a double, an unscoped
-// enum, a std::atomic<int> or a Validated<int>. A Validated with the same T is
-// not in this group, because its rules decide that conversion.
+// unary plus finds the number that a U holds.
 template <typename U, typename T>
-concept other_number =
-    std::is_integral_v<T> && !std::same_as<U, T> && !requires(const U& u) { takes_validated<T>(u); } &&
-    std::convertible_to<const U&, T> &&
+concept reads_as_number =
+    std::is_integral_v<T> && !std::same_as<U, T> && std::convertible_to<const U&, T> &&
     requires(const U& u) { requires number<decltype(+u)>; };
+
+// A long, a double or an unscoped enum. Functions take it by value, because it
+// can be a field of a packed struct, and a reference to that is misaligned.
+template <typename U, typename T>
+concept other_number = !std::is_class_v<U> && reads_as_number<U, T>;
+
+// A std::atomic<int> or a Validated<int>. Functions take it by reference,
+// because a std::atomic cannot be copied. A Validated with the same T is not
+// in this group, because its rules decide that conversion.
+template <typename U, typename T>
+concept number_holder =
+    std::is_class_v<U> && !requires(const U& u) { takes_validated<T>(u); } && reads_as_number<U, T>;
 
 // True if a cast of n to U keeps the value. For a floating-point n, that
 // means a whole number in range. NaN and infinity are not representable.
@@ -324,6 +333,10 @@ constexpr bool representable(N n) {
 
 template <typename T, RuleFor<T>... Rules>   // every Rule must satisfy RuleFor<T>
 class Validated {
+    // How a function takes a T that it only reads. A number goes by value, for a
+    // field of a packed struct, as in detail::other_number.
+    using argument = std::conditional_t<std::is_scalar_v<T>, T, const T&>;
+
     T value_;
 
     // True if the messages must not show the value: this type has the rule
@@ -401,6 +414,14 @@ class Validated {
     struct already_checked {};
     constexpr Validated(T v, already_checked) : value_(std::move(v)) {}
 
+#if defined(__cpp_lib_expected)
+    template <bool Hide>
+    static constexpr std::expected<Validated, std::string> check_number(auto n) {
+        if (auto reason = first_failure_of<Hide>(n)) return std::unexpected(std::move(*reason));
+        return Validated{static_cast<T>(n), already_checked{}};
+    }
+#endif
+
     // A conversion between two Validated types moves the value out of its
     // parameter.
     template <typename U, RuleFor<U>... Others>
@@ -420,9 +441,11 @@ public:
     // The same for a number of another type, when T is an integer. A value that
     // T cannot represent fails, and the message has the value as it came in:
     // "value 65537: expected representable in a signed 16-bit integer". Each
-    // function below has this form too. Each one reads `u` one time, because
-    // `u` can be a std::atomic.
+    // function below has these two forms too. The second one reads `u` one
+    // time, because `u` can be a std::atomic.
     template <detail::other_number<T> U>
+    constexpr explicit Validated(U u) : value_(checked<hides<U>>(converted<hides<U>>(+u))) {}
+    template <detail::number_holder<T> U>
     constexpr explicit Validated(const U& u) : value_(checked<hides<U>>(converted<hides<U>>(+u))) {}
 
     // Non-throwing constructor, for input you do not trust.
@@ -434,11 +457,12 @@ public:
     }
 
     template <detail::other_number<T> U>
-    static constexpr std::optional<Validated> try_from(const U& u) {
-        const auto n = +u;
-        if (!FitsIn<T>::passes(n)) return std::nullopt;
-        return try_from(static_cast<T>(n));
+    static constexpr std::optional<Validated> try_from(U u) {
+        if (!FitsIn<T>::passes(+u)) return std::nullopt;
+        return try_from(static_cast<T>(u));
     }
+    template <detail::number_holder<T> U>
+    static constexpr std::optional<Validated> try_from(const U& u) { return try_from(+u); }
 
     // The reason for a failure, with no exception. Runs the rules in order
     // and returns the message of the first rule that fails, in the same text
@@ -446,9 +470,11 @@ public:
     // if every rule passes. A passing constant gives std::nullopt at compile
     // time. A failing constant fails the build and names the rule, as the
     // constructor does.
-    static constexpr std::optional<std::string> violation(const T& v) { return first_failure<hides<T>>(v); }
+    static constexpr std::optional<std::string> violation(argument v) { return first_failure<hides<T>>(v); }
 
     template <detail::other_number<T> U>
+    static constexpr std::optional<std::string> violation(U u) { return first_failure_of<hides<U>>(+u); }
+    template <detail::number_holder<T> U>
     static constexpr std::optional<std::string> violation(const U& u) { return first_failure_of<hides<U>>(+u); }
 
     // The same for narrowing. Runs only the rules the other type lacks.
@@ -469,11 +495,9 @@ public:
     }
 
     template <detail::other_number<T> U>
-    static constexpr std::expected<Validated, std::string> check(const U& u) {
-        const auto n = +u;
-        if (auto reason = first_failure_of<hides<U>>(n)) return std::unexpected(std::move(*reason));
-        return Validated{static_cast<T>(n), already_checked{}};
-    }
+    static constexpr std::expected<Validated, std::string> check(U u) { return check_number<hides<U>>(+u); }
+    template <detail::number_holder<T> U>
+    static constexpr std::expected<Validated, std::string> check(const U& u) { return check_number<hides<U>>(+u); }
 
     template <RuleFor<T>... Proven>
     static constexpr std::expected<Validated, std::string> check(Validated<T, Proven...> other) {

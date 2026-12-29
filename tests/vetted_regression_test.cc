@@ -121,11 +121,14 @@ void test_not_representable() {
     shared = 250;
     CHECK(Quantity(shared) == 250);
 
-    // A misaligned field of a packed struct, as in a wire format.
-    Wire wire{'q', 65537};
+    // A misaligned field of a packed struct, as in a wire format. It is read by
+    // value. UndefinedBehaviorSanitizer reports a reference to it.
+    alignas(int32_t) Wire wire{'q', 65537};
     CHECK(!Quantity::try_from(wire.quantity));
     wire.quantity = 250;
     CHECK(Quantity::try_from(wire.quantity) == Quantity{250});
+    CHECK(Quantity{wire.quantity} == 250 && !Quantity::violation(wire.quantity));
+    CHECK(!Validated<int32_t, Positive>::violation(wire.quantity));
 
 #if defined(__cpp_lib_expected)
     CHECK(Quantity::check(raw).error() == message);
