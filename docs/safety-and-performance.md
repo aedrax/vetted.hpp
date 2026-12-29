@@ -122,3 +122,22 @@ value is in use, validate a type that owns it, such as
 buffer that nothing changes while the value is in use.
 
 A rule that reads only the pointer, such as `NotNull`, still holds.
+
+## A read does not copy, so keep the value alive
+
+A `Validated<std::string, ...>` converts to a `const std::string&` that refers
+to the string inside it, as `get()` does. A function that takes a
+`const std::string&` and returns a view into it works as it does with a plain
+string. The reference is good while the `Validated` is alive, so do not bind
+one to a temporary:
+
+```cpp
+Name make_name();
+
+std::string        a = make_name();   // fine: a copy
+const std::string& b = make_name();   // wrong: the Name is gone after this line
+```
+
+Clang warns about the second line by default, and GCC 13 and later warn with
+`-Wextra`. Numbers and pointers convert by value, so they do not have this
+problem.

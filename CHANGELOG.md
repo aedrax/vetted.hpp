@@ -26,6 +26,17 @@ next version.
   included.
 - `OnlyBits` and `OnlyBitsVar` check the bits above a mask that is narrower
   than the value. `Validated<uint64_t, OnlyBits<0xFFu>>` accepted `1 << 40`.
+- A `T` that is not a number or a pointer converts to `const T&`, not to a
+  copy. `const std::string& s = make_name();` was a copy that lived as long as
+  `s`, and now dangles. Clang warns about it, and so do GCC 13 and later with
+  `-Wextra`. Write `std::string s = make_name();`. A `std::string&&` parameter
+  does not take a validated string now. Pass `std::string(name)`.
+
+### Fixed
+
+- A validated string that is passed to a `const std::string&` parameter is not
+  copied. Before, a view that the function returned referred to a temporary
+  copy, which was a use after free.
 
 ### Changed
 

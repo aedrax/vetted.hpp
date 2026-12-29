@@ -48,6 +48,17 @@
 #include <format>
 #endif
 
+// Clang warns when a reference to a value inside a temporary outlives it. GCC 13
+// and later do so without an attribute (-Wdangling-reference, in -Wextra).
+#if defined(__has_cpp_attribute)
+#if __has_cpp_attribute(clang::lifetimebound)
+#define VETTED_LIFETIMEBOUND [[clang::lifetimebound]]
+#endif
+#endif
+#if !defined(VETTED_LIFETIMEBOUND)
+#define VETTED_LIFETIMEBOUND
+#endif
+
 namespace vetted {
 
 // ============================================================================
@@ -363,8 +374,12 @@ public:
     constexpr const T& get() const { return value_; }
 
     // Reads back as a plain T, so arithmetic and printing work as usual.
-    // Reading out is free. Only going in is guarded.
-    constexpr operator T() const { return value_; }
+    // Reading out is free. Only going in is guarded. A number or a pointer
+    // converts by value. Any other T converts to a reference, so a string is
+    // not copied, and a string_view that a function makes from its
+    // `const std::string&` parameter refers to this value, not to a temporary.
+    constexpr operator T() const requires std::is_scalar_v<T> { return value_; }
+    constexpr operator const T&() const VETTED_LIFETIMEBOUND requires (!std::is_scalar_v<T>) { return value_; }
 
     // For a T that is a struct, block->offset instead of block.get().offset.
     constexpr const T* operator->() const { return &value_; }

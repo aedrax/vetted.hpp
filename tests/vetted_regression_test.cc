@@ -8,6 +8,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -181,11 +182,50 @@ void test_mixed_types() {
     CHECK(!LessThan<0>::passes(nan) && !GreaterThan<0>::passes(nan));
 }
 
+// ---------------------------------------------------------------------------
+// 3. Reading a value out does not copy it.
+// ---------------------------------------------------------------------------
+
+using Name = Validated<std::string, NonEmpty>;
+
+std::string_view first_word(const std::string& s) { return std::string_view(s).substr(0, s.find(' ')); }
+const std::string* address_of(const std::string& s) { return &s; }
+
+static_assert(std::is_convertible_v<const Name&, std::string> && std::is_convertible_v<Name, const std::string&>);
+static_assert(!std::is_convertible_v<Name&, std::string&>);   // still read-only
+
+void test_read_out() {
+    const Name name{std::string(60, 'x') + " y"};
+    // The function gets the string in `name`. A copy would die at the end of
+    // the statement, and the view with it.
+    CHECK(address_of(name) == &name.get());
+    const std::string_view word = first_word(name);
+    CHECK(word.data() == name.get().data());
+    CHECK(word == std::string(60, 'x'));
+
+    // A reference to a value that stays alive is safe. No warning here either.
+    const std::string& reference = name;
+    CHECK(&reference == &name.get());
+
+    // A number, a pointer or a view that comes out of a temporary is safe, so
+    // the compiler must not warn about it.
+    const int number = Validated<int, Positive>{5};
+    const int* const pointer = Validated<const int*, NotNull>{&number};
+    const std::string_view view = Validated<std::string_view, NonEmpty>{"abc"};
+    CHECK(*pointer == 5 && view == "abc");
+
+    // A copy is still one conversion away.
+    std::string copy = name;
+    copy[0] = '!';
+    CHECK(name.get()[0] == 'x');
+}
+
 }  // namespace
 
 int main() {
     test_not_representable();
     test_mixed_types();
+    test_read_out();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
