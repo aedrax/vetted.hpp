@@ -401,7 +401,7 @@ cmake -S . -B build -DDEMO_COMPILE_ERROR=ON && cmake --build build
 | `examples/domain.hpp` | The example's types: `Quantity`, `ChunkSize`, `ShippingDays`, ... one line each, plus structs of them |
 | `examples/main.cc` | The call chain before and after, the parsing boundary, and the demo |
 | `tests/` | The tests: messages, readable rules, text, pointers and parsing, the version, past bugs, and a build with `-fno-exceptions` |
-| `docs/` | Rules in depth, a schema from the rules, validated types in structs, and the safety and performance notes |
+| `docs/` | Rules in depth, a schema from the rules, validated types in structs, JSON, and the safety and performance notes |
 | `CHANGELOG.md` | The changes in each release |
 
 ## FAQ
@@ -487,6 +487,11 @@ If a function has one overload for `const std::vector<int>&` and one for a
 You cannot change an element, because the new value can break a rule. Take the
 value out, change it, and check it again. A type with the rule `Secret` has
 none of this. Use `get()`.
+
+### Can I read one from JSON?
+
+Yes. [docs/json.md](docs/json.md) has an adapter for nlohmann/json that covers
+every `Validated` type, and shows how to report all the bad fields at one time.
 
 ### Can I print one?
 
