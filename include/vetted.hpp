@@ -520,6 +520,11 @@ constexpr bool multiple_of(const V& v, const N& n) {
         if constexpr (std::is_signed_v<decltype(+v)> != std::is_signed_v<decltype(+n)>) {
             return magnitude(+v) % magnitude(+n) == 0;
         } else {
+            // Every integer is a multiple of -1. The division would overflow
+            // for the smallest one, and stop the program.
+            if constexpr (std::is_signed_v<decltype(+n)>) {
+                if (+n == -1) return true;
+            }
             return v % n == 0;
         }
     } else {

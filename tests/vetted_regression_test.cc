@@ -162,6 +162,7 @@ static_assert(Validated<char, In<'a', 'b'>>::try_from('b') && Validated<bool, In
 static_assert(Validated<double, AtLeast<0>, AtMost<1.5>>::try_from(1.5));
 
 // The Var forms. A signed variable for a size is a common one.
+int         minus_one   = -1;
 std::size_t header_size = sizeof(Header);
 unsigned    pack        = 5;
 unsigned    low_byte    = 0xFF;
@@ -175,6 +176,9 @@ void test_mixed_types() {
     CHECK(Validated<int, LessThanVar<header_size>>::try_from(-1).has_value());
     CHECK(Validated<int, MultipleOfVar<pack>>::try_from(-5).has_value());
     CHECK(!Validated<int, MultipleOfVar<pack>>::try_from(-1));
+    // This division stopped the program with a signal.
+    CHECK(Validated<int, MultipleOfVar<minus_one>>::try_from(std::numeric_limits<int>::min()).has_value());
+    CHECK(Validated<int64_t, MultipleOf<-1>>::try_from(std::numeric_limits<int64_t>::min()).has_value());
     CHECK(!Validated<uint64_t, OnlyBitsVar<low_byte>>::try_from(uint64_t{1} << 40));
     CHECK(!Validated<int, InVar<allowed>>::try_from(-1));
     CHECK(!Validated<std::string, SizeAtMostVar<max_items>>::try_from("abc"));

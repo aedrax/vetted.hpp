@@ -13,6 +13,8 @@ next version.
 
 - Without exceptions, the header compiles on Clang 20 and older. Those
   versions rejected the `throw` even when nothing used the constructor.
+- `MultipleOf<-1>`, or `MultipleOfVar` with a variable of -1, does not stop the
+  program when the value is the smallest integer of its type.
 
 ## 0.6.0 - 2026-12-29
 
