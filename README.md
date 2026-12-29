@@ -132,6 +132,7 @@ note: because 'Rule::requirement()' would be invalid: no member named 'requireme
 | `Quantity::check(v)` (C++23) | Untrusted input, when you must report why it failed | Returns `std::unexpected` with the message, for example `value 5000: expected <= 1000` |
 | `Quantity::violation(v)` | The same, in C++20, where there is no `std::expected` | Returns the message. Returns `std::nullopt` if every rule passes. Makes no value. |
 | `Quantity::violations(v)` | A form that shows every problem at one time | Returns a `std::vector` with the message of each rule that fails. Makes no value. |
+| `Quantity::for_each_violation(v, visit)` | An API that gives error codes, or messages in another language | Calls `visit(rule)` for each rule that fails. Makes no value and no message. See [docs/rules.md](docs/rules.md#error-codes-and-translated-messages). |
 
 `check` exists when the standard library defines `__cpp_lib_expected`. The
 message is the same text that the exception gives: the value, then
@@ -152,9 +153,9 @@ if (auto reason = Quantity::violation(raw)) {   // C++20
 must be the number: `" 250"`, `"+250"` and `"250 items"` fail. For a `double`,
 libc++ needs version 20.
 
-`violations` does not stop at the first failure, so each rule must be safe for a
-value that failed the rules before it. `NotNull` is the exception: if it fails,
-the rules after it do not run.
+`violations` and `for_each_violation` do not stop at the first failure, so each
+rule must be safe for a value that failed the rules before it. `NotNull` is the
+exception: if it fails, the rules after it do not run.
 
 `try_from`, `check` and `violation` do not throw when a rule fails. Only a
 failed allocation for the message can throw `std::bad_alloc`. Like

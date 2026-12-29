@@ -303,6 +303,41 @@ The rules with no parameter (`Positive`, `Even`, `Hostname`, ...) and the
 once. See [structs.md](structs.md) for `Slice`, whose rule checks that an
 offset and a length fit inside a file together.
 
+## Error codes and translated messages
+
+A message is English text for a person. For a program, use
+`for_each_violation`. It calls your function with each rule that fails, as an
+object of the type of the rule. Overloads can then give a code or a text for
+each one:
+
+```cpp
+std::string code(auto)            { return "invalid"; }   // any rule with no overload
+std::string code(vetted::Positive) { return "not_positive"; }
+template <auto Max>
+std::string code(vetted::AtMost<Max>) { return "over_" + std::to_string(Max); }
+template <typename U>
+std::string code(vetted::FitsIn<U>) { return "out_of_range"; }
+
+std::vector<std::string> codes;
+Quantity::for_each_violation(5000, [&](auto rule) { codes.push_back(code(rule)); });
+// {"over_1000"}
+```
+
+- **The rules are the same as for `violations`, in the same order.** So is the
+  exception for `NotNull`.
+- **Write an overload for `FitsIn`.** If `T` cannot represent a number of another
+  type, the rule is `FitsIn<T>`, and no other rule runs. This is so even though
+  `FitsIn` is not in your list.
+- **The compiler builds your function for every rule in the list**, and not only
+  for the ones that fail. So `rule.max` in the lambda is an error if one of the
+  rules has no `max`. Use overloads, or `if constexpr (requires { rule.max; })`.
+- **Each rule in the list needs a default constructor**, because `rule` is an
+  object. A struct with only static functions has one.
+- **It makes no message.** It does not allocate, and it also works on a failing
+  constant at compile time.
+- **For `Each`, the rule is about the whole container.** It does not say which
+  element failed. The message of `violation` does.
+
 ## Error messages for other types
 
 The error message prints the value when it is a number, and quotes it when it
@@ -320,9 +355,8 @@ bytes is cut, and its size follows: `value "aaa..."... (5000 bytes)`.
 `Secret` is a rule that always passes. The messages of a type that has it do
 not show the value, and neither do the messages of a type that a value of it
 converts to. `<<` and `std::format` do not compile for it. `get()` gives the
-value.
-It hides the value and not the rules, so put a rule that holds a secret in
-`Named`: `Named<InVar<api_keys>, "a known key">`.
+value. It hides the value and not the rules, so put a rule that holds a secret
+in `Named`: `Named<InVar<api_keys>, "a known key">`.
 
 `Each` says which element failed, from 0:
 `element 2: value 300: expected >= 0 and <= 100`. Inside `AllOf`, `AnyOf`, `Not`

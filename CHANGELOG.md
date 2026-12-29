@@ -15,6 +15,8 @@ next version.
   `size()`, `empty()`, `data()`, and a call to a function that takes a
   `std::span`. Validated text joins with `+`. A type with the rule `Secret` has
   none of these.
+- `for_each_violation(v, visit)` calls `visit(rule)` for each rule that fails.
+  Use it for error codes and translated messages.
 
 ## 0.6.2 - 2026-12-29
 

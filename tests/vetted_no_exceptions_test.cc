@@ -1,6 +1,6 @@
 // Built with -fno-exceptions. The non-throwing functions must compile and
-// work without exceptions: try_from, parse, violation, violations and (C++23)
-// check.
+// work without exceptions: try_from, parse, violation, violations,
+// for_each_violation and (C++23) check.
 #include <cstdint>
 #include <cstdio>
 
@@ -13,6 +13,7 @@ int main() {
     if (!Quantity::try_from(250)) ++failures;
     if (!Quantity::parse("250") || Quantity::parse("5000")) ++failures;
     if (Quantity::violations(5000).size() != 1) ++failures;
+    Quantity::for_each_violation(5000, [&](auto rule) { failures += rule.requirement() == "<= 1000" ? 0 : 1; });
     if (Quantity::violation(5000) != "value 5000: expected <= 1000") ++failures;
 #if defined(__cpp_lib_expected)
     if (!Quantity::check(250)) ++failures;

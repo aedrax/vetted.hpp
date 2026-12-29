@@ -444,18 +444,26 @@ class Validated {
         return first_failure<Hide>(static_cast<T>(n));
     }
 
-    // Runs every rule that is not in Proven, and keeps each message. Stops if
-    // NotNull fails, because the rules after it read through the pointer.
-    template <bool Hide, typename... Proven>
-    static constexpr std::vector<std::string> all_failures(const T& v) {
-        std::vector<std::string> reasons;
-        const auto stops = [&]<typename Rule>(std::type_identity<Rule>) {
-            std::optional<std::string> reason;
-            if (one_of<Rule, Proven...> || !fails<Rule, Hide>(v, reason)) return false;
-            reasons.push_back(std::move(*reason));
+    // Calls visit with the type of each rule that fails and is not in Proven.
+    // Stops if NotNull fails, because the rules after it read through the pointer.
+    template <typename... Proven>
+    static constexpr void visit_failures(const T& v, auto&& visit) {
+        const auto stops = [&]<typename Rule>(std::type_identity<Rule> type) {
+            if (one_of<Rule, Proven...> || Rule::passes(v)) return false;
+            visit(type);
             return std::is_same_v<Rule, NotNull>;
         };
         static_cast<void>((stops(std::type_identity<Rules>{}) || ...));
+    }
+
+    // The message of each of those rules.
+    template <bool Hide, typename... Proven>
+    static constexpr std::vector<std::string> all_failures(const T& v) {
+        std::vector<std::string> reasons;
+        visit_failures<Proven...>(v, [&]<typename Rule>(std::type_identity<Rule>) {
+            if (std::is_constant_evaluated()) rule_violated<Rule>();
+            else reasons.push_back(detail::failure<Rule, Hide>(v));
+        });
         return reasons;
     }
 
@@ -466,6 +474,16 @@ class Validated {
         std::optional<std::string> reason;
         if (fails<FitsIn<T>, Hide>(n, reason)) return {std::move(*reason)};
         return all_failures<Hide>(static_cast<T>(n));
+    }
+
+    // For for_each_violation: visit takes an object of the type of the rule.
+    template <typename... Proven>
+    static constexpr void visit_rules(const T& v, auto& visit) {
+        visit_failures<Proven...>(v, [&]<typename Rule>(std::type_identity<Rule>) { visit(Rule{}); });
+    }
+    static constexpr void visit_rules_of(auto n, auto& visit) {
+        if (FitsIn<T>::passes(n)) visit_rules<>(static_cast<T>(n), visit);
+        else visit(FitsIn<T>{});
     }
 
     struct already_checked {};
@@ -567,6 +585,26 @@ public:
     template <RuleFor<T>... Proven>
     static constexpr std::vector<std::string> violations(const Validated<T, Proven...>& other) {
         return all_failures<hides<Validated<T, Proven...>>, Proven...>(other.get());
+    }
+
+    // Calls visit(rule) for the same rules in the same order, with an object of
+    // the type of the rule. Use it for an error code or a translated message:
+    //
+    //     template <auto Max> std::string code(AtMost<Max>) { return "too_large"; }
+    //     std::string code(auto) { return "invalid"; }   // any other rule
+    //
+    //     Quantity::for_each_violation(5000, [&](auto rule) { codes.push_back(code(rule)); });
+    //
+    // If T cannot represent a number of another type, `rule` is a FitsIn<T>. It
+    // makes no message, so it also works on a failing constant at compile time.
+    static constexpr void for_each_violation(argument v, auto&& visit) { visit_rules<>(v, visit); }
+    template <detail::other_number<T> U>
+    static constexpr void for_each_violation(U u, auto&& visit) { visit_rules_of(+u, visit); }
+    template <detail::number_holder<T> U>
+    static constexpr void for_each_violation(const U& u, auto&& visit) { visit_rules_of(+u, visit); }
+    template <RuleFor<T>... Proven>
+    static constexpr void for_each_violation(const Validated<T, Proven...>& other, auto&& visit) {
+        visit_rules<Proven...>(other.get(), visit);
     }
 
 #if defined(__cpp_lib_expected)

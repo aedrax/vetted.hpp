@@ -2,6 +2,7 @@
 // vetted_test.cc.
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <concepts>
 #include <cstdint>
 #include <cstdio>
@@ -379,6 +380,53 @@ void test_join() {
     CHECK(ann[0] == 'a' && ann.size() == 3 && std::string(ann.begin(), ann.end()) == "ann" && ann->substr(1) == "nn");
 }
 
+// ---------------------------------------------------------------------------
+// 8. Which rule failed
+// ---------------------------------------------------------------------------
+
+std::string code(auto) { return "invalid"; }
+std::string code(NotNull) { return "missing"; }
+std::string code(Positive) { return "not_positive"; }
+template <auto Max>
+std::string code(AtMost<Max>) { return "over_" + std::to_string(Max); }
+template <typename U>
+std::string code(FitsIn<U>) { return "out_of_range"; }
+
+template <typename V>
+Messages codes(const auto& value) {
+    Messages list;
+    V::for_each_violation(value, [&](auto rule) { list.push_back(code(rule)); });
+    return list;
+}
+
+// It works at compile time, for a constant that fails too.
+constexpr int count(int value) {
+    int n = 0;
+    Quantity::for_each_violation(value, [&](auto) { ++n; });
+    return n;
+}
+static_assert(count(5) == 0 && count(5000) == 1 && count(-1) == 1 && count(70000) == 1);
+
+void test_which_rule() {
+    using Slot = Validated<int16_t, Positive, MultipleOf<15>, AtMost<480>>;
+    CHECK(codes<Slot>(int16_t{30}).empty() && codes<Slot>(30L).empty());
+    CHECK(codes<Slot>(int16_t{500}) == Messages{"invalid", "over_480"});
+    CHECK(codes<Slot>(-15) == Messages{"not_positive"});
+    // T cannot represent it, so the rules do not run.
+    CHECK(codes<Slot>(70000) == Messages{"out_of_range"} && codes<Slot>(1.5) == Messages{"out_of_range"});
+    // A std::atomic, and a Validated of another T.
+    CHECK(codes<Slot>(std::atomic<int>{500}).size() == 2 && codes<Slot>(Validated<int, Positive>{500}).size() == 2);
+    // Only the rules that the source did not prove.
+    CHECK(codes<Slot>(Validated<int16_t, MultipleOf<15>>{int16_t{-15}}) == Messages{"not_positive"});
+    // The rules after NotNull do not read through a null pointer.
+    CHECK(codes<Validated<const int*, NotNull, FirstIsPositive>>(nullptr) == Messages{"missing"});
+    CHECK(codes<Username>("bz").size() == Username::violations("bz").size());
+    // The rule gives its own text.
+    std::string text;
+    Quantity::for_each_violation(5000, [&](auto rule) { text = rule.requirement(); });
+    CHECK(text == "<= 1000");
+}
+
 }  // namespace
 
 int main() {
@@ -391,6 +439,7 @@ int main() {
     test_parse();
     test_container();
     test_join();
+    test_which_rule();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
