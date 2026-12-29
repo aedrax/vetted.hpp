@@ -473,11 +473,28 @@ vector or another class compares with a `Validated` of the same `T`, and with
 anything that `T` compares with: `name == "ann"`. `std::unordered_map` works
 too, because a `Validated` hashes as its `T` does.
 
+### Does a validated container work like a container?
+
+To read it, yes: `for (int score : scores)`, `scores[0]`, `scores.size()`, and
+a call to a function that takes a `std::span<const int>`. For the other
+members, use `->`: `name->substr(0, 3)`. Text joins with `+`, and the result is
+a plain string: `name + "!"`.
+
+If a function has one overload for `const std::vector<int>&` and one for a
+`std::span`, the call is ambiguous. Pass `scores.get()`.
+
+You cannot change an element, because the new value can break a rule. Take the
+value out, change it, and check it again. A type with the rule `Secret` has
+none of this. Use `get()`.
+
 ### Can I print one?
 
 Yes, with `<<` and with `std::format`, as its `T` prints:
 `std::format("{:>5}", quantity)`. A type with the rule `Secret` does not
 compile with either one. Write `password.get()` if you must print it.
+
+For the {fmt} library, pass `name.get()`, or write an `fmt::formatter`. With
+`<fmt/ranges.h>` and no formatter, text prints as a list of characters.
 
 ### Can I pass a validated string to a function that takes a `std::string_view`?
 

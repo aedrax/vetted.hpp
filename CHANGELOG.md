@@ -7,6 +7,15 @@ The versions before 0.5.0 have no git tag. For those, the date is the day
 `project()` changed to that version, and the list has the changes up to the
 next version.
 
+## Unreleased
+
+### Added
+
+- A validated container reads like its `T`: a range-based `for`, `[]`,
+  `size()`, `empty()`, `data()`, and a call to a function that takes a
+  `std::span`. Validated text joins with `+`. A type with the rule `Secret` has
+  none of these.
+
 ## 0.6.2 - 2026-12-29
 
 ### Fixed

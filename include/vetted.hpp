@@ -374,6 +374,9 @@ class Validated {
     // True if NotNull is in the list of rules.
     static constexpr bool not_null = one_of<NotNull, Rules...>;
 
+    // True if T is a class, and the rule Secret is not in the list.
+    static constexpr bool open_class = std::is_class_v<T> && !hides<T>;
+
     // Runs one rule. Fails the build at compile time, throws at runtime.
     template <typename Rule, bool Hide>
     static constexpr void enforce([[maybe_unused]] const auto& v) {
@@ -644,6 +647,23 @@ public:
     }
     constexpr decltype(auto) operator*() const requires (not_null && requires(const T& p) { *p; }) { return *value_; }
 
+    // A container reads like its T: `for (int score : scores)`, scores[0] and
+    // scores.size(). These are the functions that the standard library calls for
+    // any container. For the others, use ->: name->substr(0, 3). All of them are
+    // const, because a change to an element can break a rule. A type with the
+    // rule Secret has none of them. std::format prints everything that has a
+    // begin and an end.
+    constexpr auto begin() const requires (open_class && requires(const T& c) { c.begin(); }) { return value_.begin(); }
+    constexpr auto end() const requires (open_class && requires(const T& c) { c.end(); }) { return value_.end(); }
+    constexpr auto size() const requires (open_class && requires(const T& c) { c.size(); }) { return value_.size(); }
+    constexpr auto data() const requires (open_class && requires(const T& c) { c.data(); }) { return value_.data(); }
+    constexpr bool empty() const requires (open_class && requires(const T& c) { c.empty(); }) { return value_.empty(); }
+    constexpr decltype(auto) operator[](std::size_t i) const
+        requires (open_class && requires(const T& c) { c[i]; })
+    {
+        return value_[i];
+    }
+
     // Moves the value out: std::move(owner).take(). For a T that cannot be
     // copied, such as a std::unique_ptr. This object is moved-from after it.
     constexpr T take() && { return std::move(value_); }
@@ -738,6 +758,39 @@ template <typename T, typename... A, typename U>
     requires (std::is_class_v<T> && detail::other_operand<U, T> && (detail::has_three_way<T, U> || detail::has_less<T, U>))
 constexpr auto operator<=>(const Validated<T, A...>& a, const U& b) {
     return detail::order(a.get(), b);
+}
+
+// Joins text: name + "!" is a std::string, as for a std::string. Not for a type
+// with the rule Secret, because the result does not have the rule.
+
+namespace detail {
+
+template <typename V>
+constexpr bool joins = false;
+template <text T, RuleFor<T>... Rules>
+constexpr bool joins<Validated<T, Rules...>> = !is_secret<Validated<T, Rules...>>;
+
+}  // namespace detail
+
+template <typename T, typename... A, typename U>
+    requires (detail::joins<Validated<T, A...>> && !detail::is_validated<std::remove_cvref_t<U>> &&
+              requires(const T& v, U&& u) { v + std::forward<U>(u); })
+constexpr auto operator+(const Validated<T, A...>& a, U&& b) {
+    return a.get() + std::forward<U>(b);
+}
+
+template <typename T, typename... A, typename U>
+    requires (detail::joins<Validated<T, A...>> && !detail::is_validated<std::remove_cvref_t<U>> &&
+              requires(const T& v, U&& u) { std::forward<U>(u) + v; })
+constexpr auto operator+(U&& a, const Validated<T, A...>& b) {
+    return std::forward<U>(a) + b.get();
+}
+
+template <typename T, typename... A, typename... B>
+    requires (detail::joins<Validated<T, A...>> && detail::joins<Validated<T, B...>> &&
+              requires(const T& v) { v + v; })
+constexpr auto operator+(const Validated<T, A...>& a, const Validated<T, B...>& b) {
+    return a.get() + b.get();
 }
 
 // ============================================================================

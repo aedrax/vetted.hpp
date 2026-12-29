@@ -1,13 +1,17 @@
 // Tests for the parts of Validated that make it work like its T. Same style as
 // vetted_test.cc.
 #include <algorithm>
+#include <array>
+#include <concepts>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
 #include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <set>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -298,6 +302,83 @@ void test_parse() {
     test_parse_fraction<Validated<double, Finite, Positive>>();
 }
 
+// ---------------------------------------------------------------------------
+// 7. A container and text read like their T
+// ---------------------------------------------------------------------------
+
+using Scores = Validated<std::vector<int>, NonEmpty, Each<Between<0, 100>>>;
+using Matrix = Validated<std::array<int, 4>, NonEmpty>;
+using Pins   = Validated<std::vector<int>, Secret, NonEmpty>;
+
+static_assert(std::ranges::contiguous_range<const Scores> && std::ranges::sized_range<Scores>);
+static_assert(std::ranges::contiguous_range<Name> && std::convertible_to<Scores, std::span<const int>>);
+static_assert(std::ranges::bidirectional_range<Validated<std::set<int>, NonEmpty>>);
+
+// No change to an element, because it can break a rule.
+template <typename V>
+concept Writes = requires(V& v) { v[0] = 1; } || requires(V& v) { *v.begin() = 1; } || requires(V& v) { *v.data() = 1; };
+static_assert(!Writes<Scores> && !Writes<Matrix> && Writes<std::vector<int>>);
+
+// Not for a number, a pointer or a struct.
+template <typename V>
+concept HasSize = requires(const V& v) { v.size(); } || requires(const V& v) { v.begin(); } || requires(const V& v) { v.empty(); };
+static_assert(HasSize<Scores> && !HasSize<Quantity> && !HasSize<Validated<Account*, NotNull>> && !HasSize<Validated<Point, AnyValue>>);
+
+// Not for a secret. In C++23, std::format prints anything that has a begin and
+// an end.
+template <typename V>
+concept Joins = requires(const V& v) { v + "!"; } || requires(const V& v) { "!" + v; } || requires(const V& v) { v + v; };
+static_assert(!HasSize<Token> && !HasSize<Pins> && !std::ranges::range<Token> && !std::ranges::range<Pins>);
+static_assert(Joins<Name> && !Joins<Token> && !Joins<Scores>);
+#if defined(__cpp_lib_format)
+template <typename V>
+concept Formats = std::is_default_constructible_v<std::formatter<V>>;
+static_assert(Formats<Name> && !Formats<Token> && !Formats<KeyPin> && !Formats<Pins>);
+static_assert(!Formats<std::vector<Token>> && !Formats<Validated<std::vector<Token>, NonEmpty>>);
+#endif
+
+constexpr Matrix matrix{std::array{1, 2, 3, 4}};
+static_assert(matrix[2] == 3 && matrix.size() == 4 && *matrix.begin() == 1 && !matrix.empty());
+
+int sum(std::span<const int> list) {
+    int total = 0;
+    for (const int i : list) total += i;
+    return total;
+}
+
+void test_container() {
+    const Scores scores{std::vector{90, 70, 80}};
+    int total = 0;
+    for (const int score : scores) total += score;
+    CHECK(total == 240 && sum(scores) == 240 && scores[1] == 70 && scores.size() == 3 && !scores.empty());
+    CHECK(scores.data() == scores.get().data() && &scores[0] == scores.data());
+    CHECK(std::ranges::max(scores) == 90 && std::size(scores) == 3 && std::ranges::find(scores, 80) != scores.end());
+    int first = 0;
+    for (const int score : Scores{std::vector{5, 6}}) first = first == 0 ? score : first;   // the loop keeps the temporary
+    CHECK(first == 5);
+
+    const Validated<std::vector<bool>, NonEmpty> flags{std::vector{true, false}};   // [] gives a value, not a reference
+    CHECK(flags[0] && !flags[1]);
+    // A list of validated text works with the rules for text and for size.
+    CHECK(Each<SizeAtMost<3>>::passes(std::vector{Name{"ann"}, Name{"bob"}}));
+    // A view does not own its elements, so it lets you change them, as before.
+    std::array<int, 2> pixels{1, 2};
+    const Validated<std::span<int>, NonEmpty> view{std::span<int>(pixels)};
+    view[0] = 7;
+    CHECK(pixels[0] == 7);
+#if defined(__cpp_lib_format_ranges)
+    CHECK(std::format("{} {}", scores, Name{"ann"}) == "[90, 70, 80] ann");
+#endif
+}
+
+void test_join() {
+    const Name ann{"ann"};
+    static_assert(std::same_as<decltype(ann + "!"), std::string>);
+    CHECK(ann + "!" == "ann!" && "hi " + ann == "hi ann" && ann + '?' == "ann?" && std::string("hi ") + ann == "hi ann");
+    CHECK(ann + ann == "annann" && ann + Short{"bob"} == "annbob" && "<" + ann + ">" == "<ann>");
+    CHECK(ann[0] == 'a' && ann.size() == 3 && std::string(ann.begin(), ann.end()) == "ann" && ann->substr(1) == "nn");
+}
+
 }  // namespace
 
 int main() {
@@ -308,6 +389,8 @@ int main() {
     test_all_failures();
     test_element();
     test_parse();
+    test_container();
+    test_join();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
