@@ -1,12 +1,16 @@
 // Regression tests: each section is a bug that let a bad value in, or that
 // broke a promise in the docs. Same style as vetted_test.cc.
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <compare>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <ratio>
@@ -417,6 +421,59 @@ void test_durations() {
     CHECK(vetted::describe_value(90min) == "value 90min");
 }
 
+// ---------------------------------------------------------------------------
+// 8. A class that has < and no <=>, as classes from before C++20 do
+// ---------------------------------------------------------------------------
+
+struct AnyValue {
+    static constexpr bool passes(const auto&) { return true; }
+    static std::string requirement() { return "anything"; }
+};
+
+struct Release {   // the operators are members
+    int number;
+    bool operator==(const Release& other) const { return number == other.number; }
+    bool operator<(const Release& other) const { return number < other.number; }
+};
+
+template <typename T>
+struct Box { T item; };   // the operators are templates, and < takes a T too
+template <typename T>
+bool operator==(const Box<T>& a, const Box<T>& b) { return a.item == b.item; }
+template <typename T>
+bool operator<(const Box<T>& a, const Box<T>& b) { return a.item < b.item; }
+inline bool operator<(const Box<int>& a, int b) { return a.item < b; }
+inline bool operator<(int a, const Box<int>& b) { return a < b.item; }
+
+struct Unordered { int x; bool operator==(const Unordered& other) const { return x == other.x; } };
+static_assert(!std::totally_ordered<Validated<Unordered, AnyValue>>);
+
+template <typename T>
+void test_order(T one, T two) {
+    using V = Validated<T, AnyValue>;
+    const V a{one}, b{two};
+    CHECK(a < b && !(b < a) && b > a && a <= b && a <= a && b >= a && a == a && a != b);
+    CHECK(a < two && one < b && b > one && two > a && !(a < one));   // a plain T on either side
+    CHECK(a < Validated<T, AnyValue, AnyValue>{two});
+    std::vector<V> list{b, a};
+    std::sort(list.begin(), list.end());
+    CHECK(list.front() == a);
+    CHECK(std::map<V, int>{{b, 2}, {a, 1}}.begin()->second == 1);
+}
+
+void test_order_without_three_way() {
+    test_order(Release{1}, Release{2});
+    test_order(Box<int>{1}, Box<int>{2});
+    const Validated<Box<int>, AnyValue> box{Box<int>{5}};
+    CHECK(box < 6 && 4 < box && box > 4 && !(box < 5));
+    // A struct with one as a member.
+    struct Entry { Validated<Release, AnyValue> release; auto operator<=>(const Entry&) const = default; };
+    CHECK(Entry{Validated<Release, AnyValue>{Release{1}}} < Entry{Validated<Release, AnyValue>{Release{2}}});
+    // A type with <=> keeps its own.
+    static_assert(std::same_as<decltype(Validated<double, Finite>{1.0} <=> 2.0), std::partial_ordering>);
+    static_assert(std::same_as<decltype(Validated<std::string, NonEmpty>{"a"} <=> "b"), std::strong_ordering>);
+}
+
 }  // namespace
 
 int main() {
@@ -427,6 +484,7 @@ int main() {
     test_messages();
     test_safe_messages();
     test_durations();
+    test_order_without_three_way();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

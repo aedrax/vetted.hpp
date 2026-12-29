@@ -697,6 +697,22 @@ template <typename U, typename T>
 concept other_operand =
     !is_validated<U> && (std::same_as<U, T> || (!compares_with_a_value<U> && !compares_with_a_value<T>));
 
+// Puts two values in order as std::pair does: with <=> if they have it, and
+// with < if they do not. Many classes from before C++20 have only <.
+template <typename A, typename B>
+concept has_three_way = requires(const A& a, const B& b) { a <=> b; };
+template <typename A, typename B>
+concept has_less = requires(const A& a, const B& b) {
+    { a < b } -> std::convertible_to<bool>;
+    { b < a } -> std::convertible_to<bool>;
+};
+
+template <typename A, typename B>
+constexpr auto order(const A& a, const B& b) {
+    if constexpr (has_three_way<A, B>) return a <=> b;
+    else return a < b ? std::weak_ordering::less : b < a ? std::weak_ordering::greater : std::weak_ordering::equivalent;
+}
+
 }  // namespace detail
 
 template <typename T, typename... A, typename... B>
@@ -713,15 +729,15 @@ constexpr bool operator==(const Validated<T, A...>& a, const U& b) {
 }
 
 template <typename T, typename... A, typename... B>
-    requires (std::is_class_v<T> && requires(const T& v) { v <=> v; })
+    requires (std::is_class_v<T> && (detail::has_three_way<T, T> || detail::has_less<T, T>))
 constexpr auto operator<=>(const Validated<T, A...>& a, const Validated<T, B...>& b) {
-    return a.get() <=> b.get();
+    return detail::order(a.get(), b.get());
 }
 
 template <typename T, typename... A, typename U>
-    requires (std::is_class_v<T> && detail::other_operand<U, T> && requires(const T& v, const U& u) { v <=> u; })
+    requires (std::is_class_v<T> && detail::other_operand<U, T> && (detail::has_three_way<T, U> || detail::has_less<T, U>))
 constexpr auto operator<=>(const Validated<T, A...>& a, const U& b) {
-    return a.get() <=> b;
+    return detail::order(a.get(), b);
 }
 
 // ============================================================================

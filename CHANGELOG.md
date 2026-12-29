@@ -13,6 +13,8 @@ next version.
 
 - The header compiles after `<windows.h>`, which defines `min` and `max` as
   macros. 0.6.0 and 0.6.1 do not.
+- A `Validated` type compares with `<`, sorts, and works as a key in `std::map`
+  if its `T` is a class with `<` and no `<=>`. In 0.6.1 only `==` compiled.
 
 ## 0.6.1 - 2026-12-29
 
