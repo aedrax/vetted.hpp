@@ -7,7 +7,7 @@ The versions before 0.5.0 have no git tag. For those, the date is the day
 `project()` changed to that version, and the list has the changes up to the
 next version.
 
-## Unreleased
+## 0.6.2 - 2026-12-29
 
 ### Fixed
 
