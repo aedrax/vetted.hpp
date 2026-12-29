@@ -28,7 +28,9 @@ Bytes off a socket or out of a file cannot carry a proof, so keep a packed
 wire struct raw. Convert it once, in one function:
 
 ```cpp
-struct __attribute__((packed)) OrderWire { int16_t quantity; int32_t shipping; int8_t discount; };
+#pragma pack(push, 1)
+struct OrderWire { int16_t quantity; int32_t shipping; int8_t discount; };
+#pragma pack(pop)
 
 std::optional<Order> parse_order(const OrderWire& wire) {
     auto quantity = Quantity::try_from(wire.quantity);
@@ -59,7 +61,7 @@ void read_slice(const Slice& slice) {
 }
 ```
 
-A `Validated` field inside a packed struct packs correctly on Clang. GCC may
+A `Validated` field in a struct with `__attribute__((packed))` packs correctly on Clang. GCC may
 refuse to under-align it, because the type has a user-provided constructor
 and is not a POD. GCC then warns "ignoring packed attribute because of
 unpacked non-POD field". A raw wire struct avoids this.

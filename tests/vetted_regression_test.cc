@@ -91,6 +91,11 @@ static_assert(Quantity::try_from(kSmall) && !Quantity::try_from(kBig));
 static_assert(!Quantity::try_from(Validated<int, Positive>{65537}));
 static_assert(Quantity{Validated<int, Positive>{7}} == 7);
 
+#pragma pack(push, 1)
+struct Wire { char tag; int32_t quantity; };
+#pragma pack(pop)
+static_assert(sizeof(Wire) == 5);
+
 void test_not_representable() {
     int raw = 65537;
     const char* const message = "value 65537: expected representable in a signed 16-bit integer";
@@ -117,7 +122,7 @@ void test_not_representable() {
     CHECK(Quantity(shared) == 250);
 
     // A misaligned field of a packed struct, as in a wire format.
-    struct __attribute__((packed)) Wire { char tag; int32_t quantity; } wire{'q', 65537};
+    Wire wire{'q', 65537};
     CHECK(!Quantity::try_from(wire.quantity));
     wire.quantity = 250;
     CHECK(Quantity::try_from(wire.quantity) == Quantity{250});

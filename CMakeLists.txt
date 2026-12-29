@@ -49,7 +49,11 @@ if(VETTED_BUILD_EXAMPLES)
 
     # Strict warnings: -Wconversion in particular catches a raw int sneaking
     # into a place that should hold a validated type.
-    target_compile_options(vetted_example PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
+    if(MSVC)
+        target_compile_options(vetted_example PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(vetted_example PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
+    endif()
 
     # Turn this on to watch the compiler reject an invalid constexpr value:
     #     cmake -S . -B build -DDEMO_COMPILE_ERROR=ON && cmake --build build
@@ -71,8 +75,14 @@ option(VETTED_BUILD_TESTS "Build the vetted tests" ${VETTED_BUILD_EXAMPLES_DEFAU
 if(VETTED_BUILD_TESTS)
     enable_testing()
     # The warnings that a strict consumer uses. The header must give none.
-    set(VETTED_STRICT_FLAGS -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion
-        -Wdouble-promotion -Wold-style-cast -Wshadow -Wextra-semi -Werror)
+    if(MSVC)
+        set(VETTED_STRICT_FLAGS /W4 /utf-8 /Zc:__cplusplus)
+        set(VETTED_NO_EXCEPTIONS_FLAGS /EHs-c- /D_HAS_EXCEPTIONS=0)
+    else()
+        set(VETTED_STRICT_FLAGS -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion
+            -Wdouble-promotion -Wold-style-cast -Wshadow -Wextra-semi -Werror)
+        set(VETTED_NO_EXCEPTIONS_FLAGS -fno-exceptions)
+    endif()
 
     foreach(test vetted_test vetted_regression_test vetted_no_exceptions_test)
         add_executable(${test} tests/${test}.cc)
@@ -87,5 +97,5 @@ if(VETTED_BUILD_TESTS)
         VETTED_PROJECT_VERSION_MINOR=${PROJECT_VERSION_MINOR}
         VETTED_PROJECT_VERSION_PATCH=${PROJECT_VERSION_PATCH})
     # The non-throwing functions must compile without exceptions.
-    target_compile_options(vetted_no_exceptions_test PRIVATE -fno-exceptions)
+    target_compile_options(vetted_no_exceptions_test PRIVATE ${VETTED_NO_EXCEPTIONS_FLAGS})
 endif()

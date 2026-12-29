@@ -130,11 +130,13 @@ std::optional<Quantity> parse_quantity(std::string_view text) {
 // bytes off a socket or out of a file cannot carry a proof. One conversion
 // function turns it into an Order, or nothing. Code below it never sees the
 // raw version.
-struct __attribute__((packed)) OrderWire {
+#pragma pack(push, 1)
+struct OrderWire {
     int16_t quantity;
     int32_t shipping;
     int8_t  discount;
 };
+#pragma pack(pop)
 static_assert(sizeof(OrderWire) == 7);
 
 std::optional<Order> parse_order(const OrderWire& wire) {

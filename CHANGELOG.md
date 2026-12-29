@@ -25,6 +25,8 @@ next version.
   or a terminal escape code in the input went into the message as it was.
 - `AtMostVar` and the other `Var` rules over a `std::chrono` duration work with
   the constructor, `violation` and `check`. Before, only `try_from` compiled.
+- The tests and the example do not use flags and attributes that only GCC and
+  Clang have, so that MSVC can build them.
 - The header has the text of the license, so a copy of that one file is enough.
 
 ## 0.6.0 - 2026-12-29
