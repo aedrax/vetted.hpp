@@ -6,6 +6,17 @@ permissions:
   contents: read
 
 jobs:
+  tag:
+    name: The tag matches the version
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake "-DTAG=$TAG" -P tests/check_version.cmake
+
   test:
     name: ${{ matrix.toolchain.cxx }}, C++${{ matrix.standard }}${{ matrix.toolchain.flags && ', sanitizers' || '' }}
     runs-on: ${{ matrix.toolchain.os }}

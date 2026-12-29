@@ -76,14 +76,14 @@ nothing else has to go with it. Or add it with CMake:
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(vetted GIT_REPOSITORY https://github.com/aedrax/vetted.hpp.git GIT_TAG v0.5.1)
+FetchContent_Declare(vetted GIT_REPOSITORY https://github.com/aedrax/vetted.hpp.git GIT_TAG v0.6.1)
 FetchContent_MakeAvailable(vetted)
 
 target_link_libraries(app PRIVATE vetted::vetted)
 ```
 
 Or install it (`cmake --install build --prefix /some/where`) and use
-`find_package(vetted 0.5 REQUIRED)`. Either way the target is `vetted::vetted`,
+`find_package(vetted 0.6 REQUIRED)`. Either way the target is `vetted::vetted`,
 and it sets C++20 for you. The install includes a version file. Before 1.0,
 only the same minor version matches, because a minor release can change the API.
 
@@ -399,7 +399,7 @@ cmake -S . -B build -DDEMO_COMPILE_ERROR=ON && cmake --build build
 | `include/vetted.hpp` | The whole library. Everything is in `namespace vetted`. |
 | `examples/domain.hpp` | The example's types: `Quantity`, `ChunkSize`, `ShippingDays`, ... one line each, plus structs of them |
 | `examples/main.cc` | The call chain before and after, the parsing boundary, and the demo |
-| `tests/` | The tests: messages, readable rules, the version, past bugs, and a build with `-fno-exceptions` |
+| `tests/` | The tests: messages, readable rules, text, pointers and parsing, the version, past bugs, and a build with `-fno-exceptions` |
 | `docs/` | Rules in depth, a schema from the rules, validated types in structs, and the safety and performance notes |
 | `CHANGELOG.md` | The changes in each release |
 

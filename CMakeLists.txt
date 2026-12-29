@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
-# Keep this version the same as VETTED_VERSION_* in include/vetted.hpp.
-project(vetted VERSION 0.5.1 LANGUAGES CXX)
+# The header, README.md and CHANGELOG.md give this version too. The test
+# check_version compares them.
+project(vetted VERSION 0.6.1 LANGUAGES CXX)
 
 # ---------------------------------------------------------------------------
 # The library: one header, nothing to compile.
@@ -21,7 +22,7 @@ install(EXPORT vettedTargets
     FILE vettedConfig.cmake
     DESTINATION lib/cmake/vetted)
 
-# The version file, so `find_package(vetted 0.5)` can check the version. A 0.x
+# The version file, so `find_package(vetted 0.6)` can check the version. A 0.x
 # release can break the API in each minor version, so only the same minor matches.
 include(CMakePackageConfigHelpers)
 write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/vettedConfigVersion.cmake
@@ -91,6 +92,7 @@ if(VETTED_BUILD_TESTS)
         target_compile_options(${test} PRIVATE ${VETTED_STRICT_FLAGS})
         add_test(NAME ${test} COMMAND ${test})
     endforeach()
+    add_test(NAME check_version COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_version.cmake)
     # The test checks that the version macros in the header match project().
     target_compile_definitions(vetted_test PRIVATE
         VETTED_PROJECT_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}

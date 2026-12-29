@@ -9,36 +9,46 @@ next version.
 
 ## 0.6.1 - 2026-12-29
 
+### Changes that can break your code
+
+- With `NotNull` in the list of rules, `->` on a smart pointer reaches the
+  object that it points to. Before, it reached the pointer itself. Write
+  `p.get().use_count()` for `p->use_count()`.
+- A `Validated<std::string, ...>` converts to `std::string_view` too. If a
+  function has an overload for `const std::string&` and one for
+  `std::string_view`, the call is now ambiguous. Pass `name.get()`.
+- The header has `std::hash` and `std::formatter` for `Validated` types. If you
+  made a partial specialization of your own for all of them, remove it.
+- The text of some messages changed. `Each` says which element failed:
+  `element 2: value 300: expected >= 0 and <= 100` was
+  `value: expected each element >= 0 and <= 100`. Text values are escaped, and
+  cut after 100 bytes.
+
 ### Added
 
 - A `Validated` string, or another class, compares with `==` and `<`: with a
   `Validated` of the same `T`, and with anything that `T` compares with. It
   works in `std::sort` and as a key in `std::map`.
-- A `Validated<std::string, ...>` converts to `std::string_view`. If a function
-  has an overload for `const std::string&` and one for `std::string_view`, the
-  call was not ambiguous before, and is now. Pass `name.get()`.
+- A `Validated<std::string, ...>` passes to a function that takes a
+  `std::string_view`.
 - With `NotNull` in the list of rules, `->` and `*` reach the object that the
-  pointer points to. For a smart pointer, `->` reached the pointer itself
-  before. Write `p.get().use_count()` for `p->use_count()`.
+  pointer points to, for a raw pointer and for a smart one.
 - `std::move(v).take()` moves the value out, for example to take a
   `std::unique_ptr` back.
 - `parse(text)` makes a value from a number as text: `Quantity::parse("250")`.
 - `violations(v)` returns the message of every rule that fails.
-- The message of `Each` says which element failed:
-  `element 2: value 300: expected >= 0 and <= 100`. Before, it was
-  `value: expected each element >= 0 and <= 100`.
 - `InText<"debug", "info">` and `NotInText`, for a fixed list of strings.
 - `std::hash` and `std::formatter` for a `Validated` type, if its `T` has them.
-  If you made a partial specialization of your own for all `Validated` types,
-  remove it.
 - `Secret`, a rule that keeps the value out of the messages, for passwords and
   keys. `<<` and `std::format` do not compile for a type that has it.
 
 ### Fixed
 
-- A number from a field of a packed struct is read by value. In 0.6.0, a
-  number of another type was read through a reference, which is undefined
-  behavior for a misaligned field.
+- The header, the CMake package and the README give the version of the release.
+  A test compares them.
+- A number from a field of a packed struct is read by value. Before,
+  `violation` read it through a reference, and in 0.6.0 each function did for a
+  number of another type. That is undefined behavior for a misaligned field.
 - Without exceptions, the header compiles on Clang 20 and older. Those
   versions rejected the `throw` even when nothing used the constructor.
 - `MultipleOf<-1>`, or `MultipleOfVar` with a variable of -1, does not stop the
@@ -49,7 +59,7 @@ next version.
 - `AtMostVar` and the other `Var` rules over a `std::chrono` duration work with
   the constructor, `violation` and `check`. Before, only `try_from` compiled.
 - The tests and the example do not use flags and attributes that only GCC and
-  Clang have, so that MSVC can build them.
+  Clang have.
 - The header has the text of the license, so a copy of that one file is enough.
 
 ## 0.6.0 - 2026-12-29
