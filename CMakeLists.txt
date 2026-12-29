@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 # Keep this version the same as VETTED_VERSION_* in include/vetted.hpp.
-project(vetted VERSION 0.5.0 LANGUAGES CXX)
+project(vetted VERSION 0.5.1 LANGUAGES CXX)
 
 # ---------------------------------------------------------------------------
 # The library: one header, nothing to compile.

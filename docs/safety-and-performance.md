@@ -45,8 +45,10 @@ survive math. Reading out is free. Only going in is guarded.
 
 ## What keeps the guarantee intact
 
-- There is no default constructor and there are no setters. Once built, the
-  value cannot change into something invalid.
+- There is no default constructor and there are no setters. An assignment
+  replaces the value with one that already passed the rules. A move, though,
+  can leave the old object with a value that does not pass. See
+  [A moved-from value carries no proof](#a-moved-from-value-carries-no-proof).
 - The only way in is the `explicit` constructor, `try_from`, `check`, or
   implicit widening from a more refined type. `violation` makes no value. Widening is safe because the source type
   already ran every target rule. If someone adds an "unchecked" constructor
@@ -57,3 +59,51 @@ survive math. Reading out is free. Only going in is guarded.
   built. The proof is "passed the bound in force at construction". A later
   change to the variable does not change existing values, and does not
   re-check them.
+
+## A moved-from value carries no proof
+
+A `Validated<T>` moves the way its `T` moves. The new object gets the value
+and the proof. The old object keeps whatever `T` leaves behind, and no rule
+runs on that:
+
+```cpp
+using Name = Validated<std::string, NonEmpty>;
+
+Name a{std::string(64, 'x')};
+Name b = std::move(a);   // b passed NonEmpty
+a.get().empty();         // can be true: a no longer passes NonEmpty
+```
+
+The same applies to `Validated<std::shared_ptr<int>, NotNull>`, which is null
+after a move, and to a struct that has such a member. So treat a moved-from
+`Validated` like any other moved-from object: assign to it or destroy it, and
+do not read it. The `bugprone-use-after-move` check in clang-tidy finds many
+of these reads.
+
+A trivially copyable `T` has no such state. A move of an `int`, a
+`std::string_view` or a raw pointer is a copy, so the old object still passes.
+
+The library does not turn the move into a copy. That would keep the old object
+valid, but a move of a vector or a long string would then allocate.
+
+## A view does not own what it proved
+
+A `std::string_view`, a `std::span` and a pointer refer to data that another
+object owns. The rules read that data once, when the value is built. If other
+code changes the data later, the value can stop passing, and no rule runs
+again:
+
+```cpp
+using Code = Validated<std::string_view, OnlyChars<"ABC">>;
+
+std::string buffer = "ABC";
+Code code{buffer};       // passes
+buffer[0] = '!';         // code now reads "!BC"
+```
+
+The library cannot prevent this. If the data can change or go away while the
+value is in use, validate a type that owns it, such as
+`Validated<std::string, ...>`. A view is fine for a string literal, or for a
+buffer that nothing changes while the value is in use.
+
+A rule that reads only the pointer, such as `NotNull`, still holds.

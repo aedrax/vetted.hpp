@@ -1,0 +1,103 @@
+# Changelog
+
+The versions follow `project()` in `CMakeLists.txt`. Before 1.0, a minor
+release can change the API.
+
+The versions before 0.5.0 have no git tag. For those, the date is the day
+`project()` changed to that version, and the list has the changes up to the
+next version.
+
+## 0.5.1 - 2026-12-29
+
+Only the docs, a comment in the header and the version number changed.
+
+### Fixed
+
+- The docs said that a value cannot become invalid after it is built. That is
+  not true for a value that is moved from. The README,
+  [docs/safety-and-performance.md](docs/safety-and-performance.md#a-moved-from-value-carries-no-proof)
+  and the header now say so.
+- The docs now say that a validated view or pointer can stop passing its rules
+  if other code changes the data. See
+  [docs/safety-and-performance.md](docs/safety-and-performance.md#a-view-does-not-own-what-it-proved).
+- Add this changelog. The README of 0.5.0 links to it, but the file was missing.
+
+## 0.5.0 - 2026-11-06
+
+### Changes that can break your code
+
+- `In` and `NotIn` need values of one type, because `values` is a
+  `std::array`. `In<1, 2u>` compiled before and does not now. Write
+  `In<1u, 2u>`.
+- Floating-point numbers in messages use `std::format` when the library has
+  it. `1e9` prints as `1e+09`, not `1000000000.000000`. Integers print the
+  same as before.
+
+### Added
+
+- `check(v)` returns a `std::expected` with the value or the message (C++23).
+- `violation(v)` returns the message of the first rule that fails, without an
+  exception (C++20).
+- Rule parameters that code can read, such as `AtMost<1000>::max`, and
+  `value_type` and `rules` on a `Validated` type. See
+  [docs/rules.md](docs/rules.md#reading-the-rules-of-a-type).
+- [docs/schema.md](docs/schema.md): an example that makes a JSON Schema from
+  the rules of a type.
+- `VETTED_VERSION_MAJOR`, `VETTED_VERSION_MINOR` and `VETTED_VERSION_PATCH`.
+- `find_package(vetted 0.5)` works. Before, it failed if you gave a version.
+  Only the same minor version matches.
+- Tests, with strict warnings and `-Werror`. One test builds with
+  `-fno-exceptions`. The option `VETTED_BUILD_TESTS` controls them.
+
+## 0.4.0 - 2026-09-26
+
+### Added
+
+- `Var` rules, for a bound that changes while the program runs:
+  `AtMostVar<v>`, `InVar<c>`, `SizeAtMostVar<v>` and the others. They read a
+  `std::atomic` with `load()`.
+
+### Fixed
+
+- `FitsInBits` and `FitsInBitsVar` accept only integers that are not wider
+  than `unsigned long long`. Other types now fail to compile.
+- `FitsInBitsVar` gives no shift-count warning when its variable is
+  `constexpr` and out of range.
+
+## 0.3.0 - 2026-09-26
+
+### Added
+
+- `Both<A, B>`, `Common<A, B>` and `Either<A, B>`, which combine `Validated`
+  types with the same `T`.
+
+## 0.2.0 - 2026-09-14
+
+### Added
+
+- `With<...>`, which adds rules to a type. Conversion to a type with fewer
+  rules is implicit and runs no rule. Conversion to a type with more rules is
+  explicit and runs only the rules that the source did not prove.
+- Value rules: `NonNegative`, `Even`, `Odd`, `FitsIn`, `HasBits`, `NotNull`
+  and `PortNumber`.
+- `Named`, which replaces the message of a rule.
+- Container rules: `NonEmpty`, `SizeIs`, `SizeAtLeast`, `SizeAtMost`,
+  `SizeBetween`, `Each`, `Sorted` and `Unique`.
+- Text rules: `StartsWith`, `EndsWith`, `Contains`, `OnlyChars`, `Printable`,
+  `Utf8`, `Hostname`, `Ipv4Address`, `Ipv6Address`, `IpAddress`,
+  `EmailAddress`, `Url`, `MacAddress` and `Uuid`.
+- `operator<<` for a `Validated` type whose `T` has one.
+- Messages quote the value when it is text.
+
+### Fixed
+
+- `FitsInBits<N>` has no undefined shift when `N` is 64 or more.
+- `Url` rejects bytes outside ASCII on every platform. At first, it accepted
+  them where `char` is unsigned.
+- `MultipleOf<0>` fails to compile with a clear message.
+
+## 0.1.0 - 2026-09-10
+
+- The first version: `Validated<T, Rules...>` with a throwing constructor and
+  `try_from`, the first rules about values, the combinators `AllOf`, `AnyOf`
+  and `Not`, and `Satisfies`.

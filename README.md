@@ -76,7 +76,7 @@ Copy `include/vetted.hpp` into your project, or add it with CMake:
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(vetted GIT_REPOSITORY https://github.com/aedrax/vetted.hpp.git GIT_TAG v0.5.0)
+FetchContent_Declare(vetted GIT_REPOSITORY https://github.com/aedrax/vetted.hpp.git GIT_TAG v0.5.1)
 FetchContent_MakeAvailable(vetted)
 
 target_link_libraries(app PRIVATE vetted::vetted)
@@ -329,6 +329,12 @@ using PromoQuantity = Either<GiftQuantity, PairQuantity>;    // all of one list,
   `offset + length` to fit, the type must promise that, not only `>= 0`.
 - Arithmetic on a validated value gives a plain `T`, so the proof does not
   survive math. Reading out is free. Only going in is guarded.
+- A moved-from value carries no proof. After `b = std::move(a)`, a validated
+  string `a` can be empty, even with `NonEmpty`. Numbers are not affected. See
+  [docs/safety-and-performance.md](docs/safety-and-performance.md#a-moved-from-value-carries-no-proof).
+- A validated `std::string_view`, `std::span` or pointer does not own its data.
+  If other code changes the data, the value can stop passing. See
+  [docs/safety-and-performance.md](docs/safety-and-performance.md#a-view-does-not-own-what-it-proved).
 - It says "this number is in range" and nothing else. It is not memory safety
   or thread safety.
 
@@ -387,6 +393,10 @@ Only by assignment from another value of the same type. There are no
 setters, and `get()` returns a const reference. `q = Quantity{5}` compiles
 and runs the rules. `q = 5` and `q = q + 1` do not compile, because a plain
 `int` cannot become a `Quantity` without a visible constructor call.
+
+A move can also change the object it moves from. Do not read a validated string,
+container or smart pointer after `std::move`. See
+[docs/safety-and-performance.md](docs/safety-and-performance.md#a-moved-from-value-carries-no-proof).
 
 ### Why does `Quantity q = 5;` not compile?
 

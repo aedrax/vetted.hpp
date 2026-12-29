@@ -24,7 +24,7 @@
 // The version of this header. CMakeLists.txt gives the same version in project().
 #define VETTED_VERSION_MAJOR 0
 #define VETTED_VERSION_MINOR 5
-#define VETTED_VERSION_PATCH 0
+#define VETTED_VERSION_PATCH 1
 
 #include <array>
 #include <concepts>
@@ -89,6 +89,10 @@ namespace vetted {
 // implicit and free: a GiftQuantity is accepted wherever a Quantity is. If
 // not, it is explicit (Validated{other} or try_from(other)) and runs only the
 // rules the source did not already prove.
+//
+// A moved-from Validated carries no proof. It holds whatever T leaves behind,
+// so a moved-from Validated<std::string, NonEmpty> can be empty. Assign to it
+// or destroy it, and do not read it. A trivially copyable T is not affected.
 
 // What a Rule for values of type T must provide. The check is compile-time
 // only, so it costs nothing at runtime. A struct that fails it is rejected at
