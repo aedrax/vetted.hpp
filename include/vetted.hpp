@@ -236,8 +236,15 @@ class Validated {
 
     // Runs one rule. Fails the build at compile time, throws at runtime.
     template <typename Rule>
-    static constexpr void enforce(const auto& v) {
+    static constexpr void enforce([[maybe_unused]] const auto& v) {
+#if defined(__cpp_exceptions)
         if (std::optional<std::string> reason; fails<Rule>(v, reason)) throw std::invalid_argument(*reason);
+#else
+        // A static_assert, because Clang 20 and older reject a `throw` here even
+        // when nothing uses this function.
+        static_assert(!std::is_same_v<Rule, Rule>,
+                      "the throwing constructor needs exceptions: use try_from, check or violation");
+#endif
     }
 
     // Runs one rule. Returns true and sets `reason` if the rule fails. Fails

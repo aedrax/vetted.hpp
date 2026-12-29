@@ -7,7 +7,18 @@ The versions before 0.5.0 have no git tag. For those, the date is the day
 `project()` changed to that version, and the list has the changes up to the
 next version.
 
-## Unreleased
+## 0.6.1 - 2026-12-29
+
+### Fixed
+
+- Without exceptions, the header compiles on Clang 20 and older. Those
+  versions rejected the `throw` even when nothing used the constructor.
+
+## 0.6.0 - 2026-12-29
+
+The header and the CMake package of this release say 0.5.1, so
+`find_package(vetted 0.6)` does not find it and `find_package(vetted 0.5)`
+does. Use 0.6.1.
 
 ### Changes that can break your code
 
