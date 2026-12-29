@@ -154,6 +154,16 @@ failing constant fails the build and names the rule, as the constructor does.
 The message needs `std::format` or `std::to_string`, and neither is
 `constexpr`.
 
+When `T` is an integer, a number of another type must be representable in
+`T`. It is not cut down to fit:
+
+```cpp
+int raw = 65537;                 // 1 in the low 16 bits
+Quantity::try_from(raw);         // nullopt, not a Quantity of 1
+Quantity::violation(raw);        // "value 65537: expected representable in a signed 16-bit integer"
+Percent::try_from(3.99);         // nullopt, not 3
+```
+
 Each one also takes a less refined `Validated` type and runs only the rules
 that type did not prove. See [Refining a type](#refining-a-type).
 
@@ -182,7 +192,7 @@ rules). A program can walk them to make a JSON Schema, CLI help or docs. See
 | `PowerOfTwo` | one bit set | buffer sizes, hash tables |
 | `MultipleOf<N>`, `Aligned<N>` | `v % N == 0` | time slots, disk offsets |
 | `FitsInBits<N>` | `0 <= v < 2^N` | color channels, small fields |
-| `FitsIn<U>` | `v` is representable in integer type `U` | a safe narrowing cast, `FitsIn<int8_t>` |
+| `FitsIn<U>` | `v` is representable in integer type `U`. A floating-point `v` must be a whole number. | a safe narrowing cast, `FitsIn<int8_t>` |
 | `OnlyBits<Mask>` | no bits set outside `Mask` | permission bits |
 | `HasBits<Mask>` | every bit in `Mask` set | a required read bit |
 | `Finite` | not NaN, not infinity | any float from outside. Put it first. |
@@ -369,7 +379,7 @@ cmake -S . -B build -DDEMO_COMPILE_ERROR=ON && cmake --build build
 | `include/vetted.hpp` | The whole library. Everything is in `namespace vetted`. |
 | `examples/domain.hpp` | The example's types: `Quantity`, `ChunkSize`, `ShippingDays`, ... one line each, plus structs of them |
 | `examples/main.cc` | The call chain before and after, the parsing boundary, and the demo |
-| `tests/` | The tests: messages, readable rules, the version, and a build with `-fno-exceptions` |
+| `tests/` | The tests: messages, readable rules, the version, past bugs, and a build with `-fno-exceptions` |
 | `docs/` | Rules in depth, a schema from the rules, validated types in structs, and the safety and performance notes |
 | `CHANGELOG.md` | The changes in each release |
 

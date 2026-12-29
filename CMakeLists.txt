@@ -74,7 +74,7 @@ if(VETTED_BUILD_TESTS)
     set(VETTED_STRICT_FLAGS -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion
         -Wdouble-promotion -Wold-style-cast -Wshadow -Wextra-semi -Werror)
 
-    foreach(test vetted_test vetted_no_exceptions_test)
+    foreach(test vetted_test vetted_regression_test vetted_no_exceptions_test)
         add_executable(${test} tests/${test}.cc)
         target_link_libraries(${test} PRIVATE vetted::vetted)
         set_target_properties(${test} PROPERTIES CXX_EXTENSIONS OFF)

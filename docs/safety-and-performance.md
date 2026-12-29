@@ -43,6 +43,21 @@ Arithmetic on a validated value gives a plain `T`. That is correct, because
 `offset + length` is not a `FileOffset`. But it means the proof does not
 survive math. Reading out is free. Only going in is guarded.
 
+## A number of another type must be representable
+
+`Quantity` holds an `int16_t`, but input often arrives as an `int`, a `long`
+or a `double`. A plain conversion to `int16_t` turns 65537 into 1, and 1
+passes every `Quantity` rule. So when `T` is an integer, the constructor,
+`try_from`, `check` and `violation` run `FitsIn<T>` on a number of another
+type before they convert it. A constant that is not representable fails the
+build, with `rule_violated<FitsIn<short>>` in the error.
+
+This covers integers, floating-point numbers, unscoped enums, and types that
+convert to a number, such as `std::atomic<int>` and a `Validated` with another
+`T`. A type with a conversion template decides for itself what it converts
+to, so the library cannot see the number it held. A floating-point `T` rounds,
+as any `double` does, and the rules read the result.
+
 ## What keeps the guarantee intact
 
 - There is no default constructor and there are no setters. An assignment

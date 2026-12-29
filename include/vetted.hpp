@@ -90,6 +90,10 @@ namespace vetted {
 // not, it is explicit (Validated{other} or try_from(other)) and runs only the
 // rules the source did not already prove.
 //
+// When T is an integer, a number of another type must be representable in T.
+// Quantity::try_from(65537) is std::nullopt. It is not a Quantity of 1, which
+// is what 65537 becomes when it is cut down to an int16_t.
+//
 // A moved-from Validated carries no proof. It holds whatever T leaves behind,
 // so a moved-from Validated<std::string, NonEmpty> can be empty. Assign to it
 // or destroy it, and do not read it. A trivially copyable T is not affected.
@@ -151,13 +155,60 @@ std::string describe_value(const T& v) {
 template <typename Rule, typename... Others>
 constexpr bool one_of = (std::is_same_v<Rule, Others> || ...);
 
+template <typename T, RuleFor<T>... Rules>
+class Validated;
+
+template <std::integral U>
+struct FitsIn;
+
+namespace detail {
+
+// A built-in number: an integer (__int128 also) or a floating-point type.
+template <typename N>
+concept number = !std::is_class_v<N> && requires(N n) { n * 1; };
+
+template <typename T, RuleFor<T>... Rules>
+void takes_validated(const Validated<T, Rules...>&);
+
+// U is not T, reads as a number, and converts to T, which is an integer. The
+// conversion can change the value, so Validated runs FitsIn<T> before it. The
+// unary plus finds the number that a U holds: a long, a double, an unscoped
+// enum, a std::atomic<int> or a Validated<int>. A Validated with the same T is
+// not in this group, because its rules decide that conversion.
+template <typename U, typename T>
+concept other_number =
+    std::is_integral_v<T> && !std::same_as<U, T> && !requires(const U& u) { takes_validated<T>(u); } &&
+    std::convertible_to<const U&, T> &&
+    requires(const U& u) { requires number<decltype(+u)>; };
+
+// True if a cast of n to U keeps the value. For a floating-point n, that
+// means a whole number in range. NaN and infinity are not representable.
+template <std::integral U, number N>
+constexpr bool representable(N n) {
+    if constexpr (requires { n % n; }) {
+        const U u = static_cast<U>(n);
+        return static_cast<N>(u) == n && (u < U{}) == (n < N{});
+    } else {
+        // A cast from floating point is undefined behavior when the value is
+        // out of range, so test the range first. `end` is one more than the
+        // largest U. It is a power of two, so it is exact.
+        using F = std::common_type_t<N, double>;
+        constexpr F first = static_cast<F>(std::numeric_limits<U>::min());
+        constexpr F end   = static_cast<F>(std::numeric_limits<U>::max() / 2 + 1) * 2;
+        const F f = static_cast<F>(n);
+        return f >= first && f < end && static_cast<F>(static_cast<U>(f)) == f;
+    }
+}
+
+}  // namespace detail
+
 template <typename T, RuleFor<T>... Rules>   // every Rule must satisfy RuleFor<T>
 class Validated {
     T value_;
 
     // Runs one rule. Fails the build at compile time, throws at runtime.
     template <typename Rule>
-    static constexpr void enforce(const T& v) {
+    static constexpr void enforce(const auto& v) {
         if (std::optional<std::string> reason; fails<Rule>(v, reason)) throw std::invalid_argument(*reason);
     }
 
@@ -165,7 +216,7 @@ class Validated {
     // the build at compile time, because the message needs std::to_string or
     // std::format, and neither one is constexpr.
     template <typename Rule>
-    static constexpr bool fails(const T& v, std::optional<std::string>& reason) {
+    static constexpr bool fails(const auto& v, std::optional<std::string>& reason) {
         if (Rule::passes(v)) return false;
         if (std::is_constant_evaluated()) {
             rule_violated<Rule>();
@@ -173,6 +224,12 @@ class Validated {
             reason = describe_value(v) + ": expected " + Rule::requirement();
         }
         return true;
+    }
+
+    // Converts a number of another type to T. Fails if T cannot represent it.
+    static constexpr T converted(auto n) {
+        enforce<FitsIn<T>>(n);
+        return static_cast<T>(n);
     }
 
     // Runs every rule in order. The comma fold expands to
@@ -202,12 +259,27 @@ public:
     // accident. Every conversion is a visible decision to run the checks.
     constexpr explicit Validated(T v) : value_(checked(v)) {}
 
+    // The same for a number of another type, when T is an integer. A value that
+    // T cannot represent fails, and the message has the value as it came in:
+    // "value 65537: expected representable in a signed 16-bit integer". Each
+    // function below has this form too. Each one reads `u` one time, because
+    // `u` can be a std::atomic.
+    template <detail::other_number<T> U>
+    constexpr explicit Validated(const U& u) : value_(checked(converted(+u))) {}
+
     // Non-throwing constructor, for input you do not trust.
     static constexpr std::optional<Validated> try_from(T v) {
         if ((Rules::passes(v) && ...)) {
             return Validated{v, already_checked{}};
         }
         return std::nullopt;
+    }
+
+    template <detail::other_number<T> U>
+    static constexpr std::optional<Validated> try_from(const U& u) {
+        const auto n = +u;
+        if (!FitsIn<T>::passes(n)) return std::nullopt;
+        return try_from(static_cast<T>(n));
     }
 
     // The reason for a failure, with no exception. Runs the rules in order
@@ -220,6 +292,14 @@ public:
         std::optional<std::string> reason;
         static_cast<void>((fails<Rules>(v, reason) || ...));
         return reason;
+    }
+
+    template <detail::other_number<T> U>
+    static constexpr std::optional<std::string> violation(const U& u) {
+        const auto n = +u;
+        std::optional<std::string> reason;
+        if (fails<FitsIn<T>>(n, reason)) return reason;
+        return violation(static_cast<T>(n));
     }
 
     // The same for narrowing. Runs only the rules the other type lacks.
@@ -236,6 +316,13 @@ public:
     static constexpr std::expected<Validated, std::string> check(T v) {
         if (auto reason = violation(v)) return std::unexpected(std::move(*reason));
         return Validated{std::move(v), already_checked{}};
+    }
+
+    template <detail::other_number<T> U>
+    static constexpr std::expected<Validated, std::string> check(const U& u) {
+        const auto n = +u;
+        if (auto reason = violation(n)) return std::unexpected(std::move(*reason));
+        return Validated{static_cast<T>(n), already_checked{}};
     }
 
     template <RuleFor<T>... Proven>
@@ -435,13 +522,14 @@ struct FitsInBits {
 
 // Passes if the value is representable in the integer type U, so a narrowing
 // cast to U is safe. The signed counterpart of FitsInBits. FitsInBits<8> is
-// 0..255, FitsIn<int8_t> is -128..127.
+// 0..255, FitsIn<int8_t> is -128..127. A floating-point value passes if it is a
+// whole number in range. Validated runs this rule on a number that is not a T.
 template <std::integral U>
 struct FitsIn {
-    static constexpr bool passes(std::integral auto v) { return std::in_range<U>(v); }
+    static constexpr bool passes(detail::number auto v) { return detail::representable<U>(v); }
     static std::string requirement() {
         return std::string("representable in ") + (std::is_signed_v<U> ? "a signed " : "an unsigned ") +
-               std::to_string(sizeof(U) * 8) + "-bit integer";
+               std::to_string(std::numeric_limits<U>::digits + std::is_signed_v<U>) + "-bit integer";
     }
 };
 

@@ -7,6 +7,24 @@ The versions before 0.5.0 have no git tag. For those, the date is the day
 `project()` changed to that version, and the list has the changes up to the
 next version.
 
+## Unreleased
+
+### Changes that can break your code
+
+- When `T` is an integer, a number of another type must be representable in
+  `T`. `Quantity::try_from(65537)` was a `Quantity` of 1, and is now
+  `std::nullopt`. The constructor, `check` and `violation` do the same.
+  A fraction fails too: `Percent::try_from(3.99)` was a `Percent` of 3.
+  `Quantity{raw}` with an `int` variable was an error on Clang and a warning
+  on GCC. Now it compiles on both, and the check runs when the program does.
+  `Quantity{70000}` did not compile before. Now it throws, or fails the build
+  if it is `constexpr`.
+
+### Changed
+
+- `FitsIn<U>` takes a floating-point value, which passes if it is a whole
+  number in range.
+
 ## 0.5.1 - 2026-12-29
 
 Only the docs, a comment in the header and the version number changed.
