@@ -1,0 +1,36 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.toolchain.cxx }}, C++${{ matrix.standard }}${{ matrix.toolchain.flags && ', sanitizers' || '' }}
+    runs-on: ${{ matrix.toolchain.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        standard: [20, 23]
+        toolchain:
+          - { os: ubuntu-22.04, cxx: g++-11 }
+          - { os: ubuntu-22.04, cxx: g++-12 }
+          - { os: ubuntu-24.04, cxx: g++-13 }
+          - { os: ubuntu-24.04, cxx: g++-14 }
+          - { os: ubuntu-26.04, cxx: g++-15 }
+          - { os: ubuntu-26.04, cxx: g++-15, flags: "-fsanitize=address,undefined -fno-sanitize-recover=all" }
+          - { os: ubuntu-24.04, cxx: clang++-18 }
+          - { os: ubuntu-26.04, cxx: clang++-21 }
+          - { os: macos-26, cxx: clang++ }
+          - { os: windows-2025, cxx: cl }
+    env:
+      CXX: ${{ matrix.toolchain.cxx }}
+      CXXFLAGS: ${{ matrix.toolchain.flags }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build -DCMAKE_CXX_STANDARD=${{ matrix.standard }}
+      # Visual Studio needs the configuration here. The other generators ignore it.
+      - run: cmake --build build --config Release --parallel 4
+      - run: ctest --test-dir build -C Release --output-on-failure
