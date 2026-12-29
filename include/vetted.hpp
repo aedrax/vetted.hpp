@@ -30,6 +30,7 @@
 #define VETTED_VERSION_PATCH 1
 
 #include <array>
+#include <compare>
 #include <concepts>
 #include <cstddef>
 #include <iterator>
@@ -544,6 +545,14 @@ public:
     constexpr operator T() const requires std::is_scalar_v<T> { return value_; }
     constexpr operator const T&() const VETTED_LIFETIMEBOUND requires (!std::is_scalar_v<T>) { return value_; }
 
+    // For a function that takes a std::string_view. The conversion above does
+    // not reach it: C++ applies one user-defined conversion, not two.
+    constexpr operator std::string_view() const VETTED_LIFETIMEBOUND
+        requires (detail::text<T> && !std::is_same_v<T, std::string_view>)
+    {
+        return value_;
+    }
+
     // For a T that is a struct, block->offset instead of block.get().offset.
     constexpr const T* operator->() const { return &value_; }
 
@@ -559,6 +568,64 @@ public:
         return os << v.value_;
     }
 };
+
+// Comparisons for a T that is a class, such as std::string. A number compares
+// through its conversion to T. The operators of std::string are templates, and
+// templates do not see through a conversion. So these compare the values: a
+// Validated with another Validated of the same T, or with anything that T
+// compares with. They make a validated string work in std::sort and std::map.
+
+namespace detail {
+
+template <typename V>
+constexpr bool is_validated = false;
+template <typename T, RuleFor<T>... Rules>
+constexpr bool is_validated<Validated<T, Rules...>> = true;
+
+// A std::optional or a std::expected compares with a value through a template of
+// its own. With one here too, `name == Name::try_from(text)` is ambiguous.
+template <typename U>
+constexpr bool compares_with_a_value = false;
+template <typename U>
+constexpr bool compares_with_a_value<std::optional<U>> = true;
+#if defined(__cpp_lib_expected)
+template <typename U, typename E>
+constexpr bool compares_with_a_value<std::expected<U, E>> = true;
+#endif
+
+// A type that a Validated<T, ...> compares with through its T. If T is itself a
+// std::optional, that is T alone. With more, `optional == validated` compiles
+// and compares the wrong things.
+template <typename U, typename T>
+concept other_operand =
+    !is_validated<U> && (std::same_as<U, T> || (!compares_with_a_value<U> && !compares_with_a_value<T>));
+
+}  // namespace detail
+
+template <typename T, typename... A, typename... B>
+    requires (std::is_class_v<T> && requires(const T& v) { { v == v } -> std::convertible_to<bool>; })
+constexpr bool operator==(const Validated<T, A...>& a, const Validated<T, B...>& b) {
+    return a.get() == b.get();
+}
+
+template <typename T, typename... A, typename U>
+    requires (std::is_class_v<T> && detail::other_operand<U, T> &&
+              requires(const T& v, const U& u) { { v == u } -> std::convertible_to<bool>; })
+constexpr bool operator==(const Validated<T, A...>& a, const U& b) {
+    return a.get() == b;
+}
+
+template <typename T, typename... A, typename... B>
+    requires (std::is_class_v<T> && requires(const T& v) { v <=> v; })
+constexpr auto operator<=>(const Validated<T, A...>& a, const Validated<T, B...>& b) {
+    return a.get() <=> b.get();
+}
+
+template <typename T, typename... A, typename U>
+    requires (std::is_class_v<T> && detail::other_operand<U, T> && requires(const T& v, const U& u) { v <=> u; })
+constexpr auto operator<=>(const Validated<T, A...>& a, const U& b) {
+    return a.get() <=> b;
+}
 
 // ============================================================================
 // The toolbox

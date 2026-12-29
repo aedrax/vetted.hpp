@@ -84,7 +84,7 @@ if(VETTED_BUILD_TESTS)
         set(VETTED_NO_EXCEPTIONS_FLAGS -fno-exceptions)
     endif()
 
-    foreach(test vetted_test vetted_regression_test vetted_no_exceptions_test)
+    foreach(test vetted_test vetted_feature_test vetted_regression_test vetted_no_exceptions_test)
         add_executable(${test} tests/${test}.cc)
         target_link_libraries(${test} PRIVATE vetted::vetted)
         set_target_properties(${test} PROPERTIES CXX_EXTENSIONS OFF)

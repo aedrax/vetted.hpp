@@ -447,9 +447,17 @@ compile. For "not set yet", use `std::optional<Quantity>`.
 
 ### Does it work as a map key, or with `std::sort`?
 
-For numeric `T`, yes. `std::sort`, `std::map` and `==` work through the
-implicit conversion to `T`. `std::unordered_map` does not, because there is
-no `std::hash` specialization. Hash `q.get()` instead, or add one yourself.
+Yes, if `T` does. A number compares through its conversion to `T`. A string, a
+vector or another class compares with a `Validated` of the same `T`, and with
+anything that `T` compares with: `name == "ann"`. `std::unordered_map` does not
+work, because there is no `std::hash` specialization. Hash `q.get()` instead,
+or add one yourself.
+
+### Can I pass a validated string to a function that takes a `std::string_view`?
+
+Yes. A `Validated<std::string, ...>` converts to `const std::string&` and to
+`std::string_view`, with no copy. If a function has an overload for each one,
+the call is ambiguous. Pass `name.get()`.
 
 ### Can I build with exceptions disabled?
 

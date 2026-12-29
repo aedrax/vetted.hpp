@@ -1,0 +1,128 @@
+// Tests for the parts of Validated that make it work like its T. Same style as
+// vetted_test.cc.
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <vector>
+
+#include <vetted.hpp>
+
+namespace {
+
+int failures = 0;
+
+#define CHECK(...)                                                              \
+    do {                                                                        \
+        if (!(__VA_ARGS__)) {                                                   \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #__VA_ARGS__);  \
+            ++failures;                                                         \
+        }                                                                       \
+    } while (0)
+
+using namespace vetted;
+
+using Quantity = Validated<int16_t, Positive, AtMost<1000>>;
+using Name     = Validated<std::string, NonEmpty>;
+using Short    = Name::With<SizeAtMost<5>>;
+
+// ---------------------------------------------------------------------------
+// 1. Validated text compares, sorts and converts like text
+// ---------------------------------------------------------------------------
+
+std::size_t length(std::string_view text) { return text.size(); }
+
+struct User {
+    Name     name;
+    Quantity orders;
+    auto operator<=>(const User&) const = default;
+};
+
+// A T with its own comparison, and one with none.
+struct Point { int x, y; friend bool operator==(Point, Point) = default; };
+struct Opaque { int x; };
+struct AnyValue {
+    static constexpr bool passes(const auto&) { return true; }
+    static std::string requirement() { return "anything"; }
+};
+static_assert(std::equality_comparable<Validated<Point, AnyValue>>);
+static_assert(!std::totally_ordered<Validated<Point, AnyValue>>);
+static_assert(!std::equality_comparable<Validated<Opaque, AnyValue>>);
+static_assert(std::totally_ordered<Name> && std::totally_ordered<Quantity>);
+
+// At compile time too.
+using Code = Validated<std::string_view, Printable>;
+static_assert(Code{"AB"} == "AB" && Code{"AB"} < Code{"B"} && "AB" == Code{"AB"});
+
+void test_text() {
+    const Name ann{"ann"}, bob{"bob"};
+    CHECK(ann == Name{"ann"} && ann != bob && ann < bob && bob >= ann);
+    CHECK(ann == "ann" && "ann" == ann && ann != "bob" && ann < "bob" && "bob" > ann);
+    CHECK(ann == std::string("ann") && std::string_view("ann") == ann);
+    // With other rules, and with a type that neither side converts to.
+    CHECK(Short{"ann"} == ann && ann < Short{"bob"});
+    CHECK(Validated<std::string, Printable>{"ann"} == ann);
+
+    std::vector<Name> names{Name{"c"}, Name{"a"}, Name{"b"}};
+    std::sort(names.begin(), names.end());
+    CHECK(names.front() == "a" && names.back() == "c");
+    std::ranges::sort(names, std::greater{});
+    CHECK(names.front() == "c");
+    CHECK(Sorted::passes(std::vector<Name>{Name{"a"}, Name{"b"}}));
+
+    std::map<Name, int> ages{{Name{"ann"}, 30}};
+    ages.emplace(Name{"bob"}, 40);
+    CHECK(ages.size() == 2 && ages.at(Name{"ann"}) == 30);
+    std::set<Name, std::less<>> known{Name{"ann"}};
+    CHECK(known.contains("ann") && !known.contains("bob"));   // no Name to look one up
+
+    CHECK(User{Name{"ann"}, Quantity{1}} < User{Name{"ann"}, Quantity{2}});
+    CHECK(Validated<std::vector<int>, NonEmpty>{std::vector{1, 2}} == std::vector{1, 2});
+
+    // With a std::optional or a std::expected on either side.
+    const auto maybe = Name::try_from("ann");
+    CHECK(ann == maybe && maybe == ann && bob != maybe && maybe != bob && maybe < bob && bob > maybe);
+    CHECK(maybe == "ann" && Name::try_from("") == std::nullopt && ann != Name::try_from(""));
+    CHECK(ann == std::optional<std::string>("ann") && std::optional<std::string>("ann") == ann);
+#if defined(__cpp_lib_expected)
+    CHECK(ann == Name::check("ann") && Name::check("ann") == ann && ann != Name::check(""));
+#endif
+
+    // A T that is a std::optional: two empty ones are equal, on either side.
+    using Maybe = Validated<std::optional<int>, AnyValue>;
+    const std::optional<int> none, three = 3;
+    CHECK(Maybe{none} == none && none == Maybe{none} && Maybe{none} == Maybe{none} && three == Maybe{three});
+    CHECK(Maybe{none} != three && three != Maybe{none} && none < Maybe{three} && Maybe{three} > none);
+
+    // A function that takes a std::string_view, and the members of std::string
+    // that take one.
+    CHECK(length(ann) == 3);
+    const std::string_view view = ann;
+    CHECK(view.data() == ann.get().data());
+    std::string text = "hi ";
+    text += ann;
+    CHECK(text == "hi ann" && text.find(ann) == 3);
+    text = bob;
+    std::string copy(bob), moved = Name{"cat"};
+    CHECK(text == "bob" && copy == "bob" && moved == "cat");
+    CHECK(Hostname::passes(ann));
+
+    CHECK(Validated<Point, AnyValue>{Point{1, 2}} == Point{1, 2});
+
+    // Numbers compare as before.
+    CHECK(Quantity{5} == 5 && Quantity{5} < Quantity{6} && Quantity{5} == Validated<int, Positive>{5});
+}
+
+}  // namespace
+
+int main() {
+    test_text();
+    if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
+    return failures;
+}

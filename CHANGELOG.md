@@ -11,6 +11,12 @@ next version.
 
 ### Added
 
+- A `Validated` string, or another class, compares with `==` and `<`: with a
+  `Validated` of the same `T`, and with anything that `T` compares with. It
+  works in `std::sort` and as a key in `std::map`.
+- A `Validated<std::string, ...>` converts to `std::string_view`. If a function
+  has an overload for `const std::string&` and one for `std::string_view`, the
+  call was not ambiguous before, and is now. Pass `name.get()`.
 - `Secret`, a rule that keeps the value out of the messages, for passwords and
   keys.
 
