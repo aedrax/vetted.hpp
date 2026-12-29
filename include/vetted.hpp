@@ -131,6 +131,7 @@ concept RuleFor = requires(T v) {
 template <typename Rule>
 void rule_violated() {}
 
+struct NotNull;
 struct Secret;
 
 namespace detail {
@@ -345,6 +346,9 @@ class Validated {
     template <typename From>
     static constexpr bool hides = (detail::is_secret<Rules> || ...) || detail::is_secret<From>;
 
+    // True if NotNull is in the list of rules.
+    static constexpr bool not_null = one_of<NotNull, Rules...>;
+
     // Runs one rule. Fails the build at compile time, throws at runtime.
     template <typename Rule, bool Hide>
     static constexpr void enforce([[maybe_unused]] const auto& v) {
@@ -554,7 +558,20 @@ public:
     }
 
     // For a T that is a struct, block->offset instead of block.get().offset.
-    constexpr const T* operator->() const { return &value_; }
+    constexpr const T* operator->() const requires (!not_null) { return &value_; }
+
+    // With the rule NotNull, T is a pointer that is safe to read through. So ->
+    // and * reach the object that it points to, for a smart pointer too:
+    // user->name, not user.get()->name.
+    constexpr auto operator->() const requires not_null {
+        if constexpr (std::is_pointer_v<T>) return value_;
+        else return value_.operator->();
+    }
+    constexpr decltype(auto) operator*() const requires (not_null && requires(const T& p) { *p; }) { return *value_; }
+
+    // Moves the value out: std::move(owner).take(). For a T that cannot be
+    // copied, such as a std::unique_ptr. This object is moved-from after it.
+    constexpr T take() && { return std::move(value_); }
 
     // Prints as a plain T. The conversion above is not enough, because the
     // stream operator for std::string_view (and many other types) is a template,

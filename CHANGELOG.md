@@ -17,6 +17,11 @@ next version.
 - A `Validated<std::string, ...>` converts to `std::string_view`. If a function
   has an overload for `const std::string&` and one for `std::string_view`, the
   call was not ambiguous before, and is now. Pass `name.get()`.
+- With `NotNull` in the list of rules, `->` and `*` reach the object that the
+  pointer points to. For a smart pointer, `->` reached the pointer itself
+  before. Write `p.get().use_count()` for `p->use_count()`.
+- `std::move(v).take()` moves the value out, for example to take a
+  `std::unique_ptr` back.
 - `Secret`, a rule that keeps the value out of the messages, for passwords and
   keys.
 

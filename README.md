@@ -431,6 +431,17 @@ a `size()` that you can iterate. The text rules cover anything that converts
 to `std::string_view`. For a struct, write a rule that reads the whole
 struct. For a pointer, put `NotNull` first. The example has one of each.
 
+With `NotNull` in the list, `->` and `*` reach the object that the pointer
+points to, for a smart pointer too. To take a `std::unique_ptr` back out, move
+it: `std::move(owner).take()`.
+
+```cpp
+using Owner = Validated<std::unique_ptr<Account>, NotNull>;
+Owner owner{std::make_unique<Account>()};
+owner->balance;                                            // no null check
+std::unique_ptr<Account> account = std::move(owner).take();
+```
+
 ### Does it copy or move the value in?
 
 The constructor, `try_from` and `check` take `T` by value and move it, so an

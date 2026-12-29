@@ -5,11 +5,13 @@
 #include <cstdio>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <vetted.hpp>
@@ -119,10 +121,54 @@ void test_text() {
     CHECK(Quantity{5} == 5 && Quantity{5} < Quantity{6} && Quantity{5} == Validated<int, Positive>{5});
 }
 
+// ---------------------------------------------------------------------------
+// 2. A pointer with the rule NotNull reads like a pointer
+// ---------------------------------------------------------------------------
+
+struct Account {
+    int balance = 7;
+    constexpr int twice() const { return balance * 2; }
+};
+
+template <typename V>
+concept Dereferences = requires(const V& v) { *v; };
+static_assert(Dereferences<Validated<Account*, NotNull>> && Dereferences<Validated<std::shared_ptr<int>, NotNull>>);
+static_assert(!Dereferences<Validated<std::shared_ptr<int>, AnyValue>>);   // may be null
+static_assert(!Dereferences<Validated<std::string, NonEmpty>>);
+
+constexpr Account shared_account{};
+constexpr Validated<const Account*, NotNull> at_compile_time{&shared_account};
+static_assert(at_compile_time->balance == 7 && (*at_compile_time).twice() == 14);
+
+void test_pointers() {
+    Account account;
+    const Validated<Account*, NotNull> raw{&account};
+    CHECK(raw->balance == 7 && (*raw).twice() == 14);
+    raw->balance = 8;   // the pointer is fixed, and the object is not
+    CHECK(account.balance == 8);
+
+    const Validated<std::shared_ptr<Account>, NotNull> shared{std::make_shared<Account>()};
+    CHECK(shared->twice() == 14 && (*shared).balance == 7 && shared.get().use_count() == 1);
+
+    // Without NotNull, and for a struct, -> reaches the T as before.
+    const Validated<std::shared_ptr<Account>, AnyValue> maybe{nullptr};
+    CHECK(maybe->use_count() == 0);
+    CHECK(Validated<Point, AnyValue>{Point{1, 2}}->y == 2);
+
+    // Ownership goes in and comes out.
+    Validated<std::unique_ptr<Account>, NotNull> owner{std::make_unique<Account>()};
+    const Account* const address = owner.get().get();
+    CHECK(owner->balance == 7);
+    const std::unique_ptr<Account> out = std::move(owner).take();
+    CHECK(out.get() == address);
+    CHECK(Name{"ann"}.take() == "ann" && Quantity{5}.take() == 5);
+}
+
 }  // namespace
 
 int main() {
     test_text();
+    test_pointers();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
