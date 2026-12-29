@@ -22,10 +22,17 @@ member, so code can read it (see [Reading the rules of a type](#reading-the-rule
 template <auto Max>
 struct AtMost {
     static constexpr auto max = Max;
-    static constexpr bool passes(auto v) { return v <= Max; }
+    static constexpr bool passes(auto v) { return detail::at_most(v, Max); }
     static std::string requirement() { return "<= " + detail::to_text(Max); }
 };
 ```
+
+`v` and `Max` can have different types. With the built-in operators,
+`-1 >= sizeof(Header)` is true, because -1 converts to a large unsigned
+number. The rules in the toolbox compare integers by value, with
+`detail::at_least`, `at_most`, `less_than`, `greater_than` and `equal`. Use
+them, or `std::cmp_less` and its family, in a rule of your own that takes a
+parameter.
 
 ## Chaining rules
 
@@ -234,7 +241,7 @@ prints it:
 ```cpp
 template <auto& Limit>
 struct AtMostVar {
-    static constexpr bool passes(auto v) { return v <= detail::current(Limit); }
+    static constexpr bool passes(auto v) { return detail::at_most(v, detail::current(Limit)); }
     static std::string requirement() { return "<= " + detail::to_text(detail::current(Limit)); }
 };
 ```

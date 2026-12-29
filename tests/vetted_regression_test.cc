@@ -1,5 +1,6 @@
 // Regression tests: each section is a bug that let a bad value in, or that
 // broke a promise in the docs. Same style as vetted_test.cc.
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -8,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 #include <vetted.hpp>
 
@@ -120,10 +122,70 @@ void test_not_representable() {
 #endif
 }
 
+// ---------------------------------------------------------------------------
+// 2. A value and a rule parameter of different types compare by value.
+// ---------------------------------------------------------------------------
+
+struct Header { char bytes[8]; };
+
+// A negative value against an unsigned parameter.
+static_assert(!Validated<int, AtLeast<sizeof(Header)>>::try_from(-1));
+static_assert(Validated<int, AtLeast<sizeof(Header)>>::try_from(8));
+static_assert(!Validated<int, GreaterThan<0u>>::try_from(-1) && Validated<int, GreaterThan<0u>>::try_from(1));
+static_assert(Validated<int, AtMost<sizeof(Header)>>::try_from(-1) && Validated<int, LessThan<8u>>::try_from(-1));
+static_assert(!Validated<int, In<4294967295u>>::try_from(-1) && Validated<int, NotIn<4294967295u>>::try_from(-1));
+static_assert(!Validated<int, Between<0u, 100u>>::try_from(-1));
+
+// An unsigned value against a negative parameter.
+static_assert(Validated<unsigned, AtLeast<-1>>::try_from(5u) && !Validated<unsigned, AtMost<-1>>::try_from(5u));
+
+// Multiples, with the sign on either side.
+static_assert(Validated<int, MultipleOf<5u>>::try_from(-5) && !Validated<int, MultipleOf<5u>>::try_from(-1));
+static_assert(Validated<unsigned, MultipleOf<-5>>::try_from(10u) && !Validated<unsigned, MultipleOf<-5>>::try_from(11u));
+static_assert(Validated<int, Aligned<std::size_t{512}>>::try_from(std::numeric_limits<int>::min()));
+
+// A mask that is narrower than the value.
+static_assert(!Validated<uint64_t, OnlyBits<0xFFu>>::try_from(uint64_t{1} << 40));
+static_assert(!Validated<uint64_t, OnlyBits<0xFFFFFFFF>>::try_from(uint64_t{1} << 40));
+static_assert(Validated<uint64_t, OnlyBits<0xFFu>>::try_from(uint64_t{0xFF}));
+static_assert(!Validated<int64_t, OnlyBits<0xFFFFFFFFu>>::try_from(int64_t{-1}));
+
+// The elements of a container can be a char or a Validated type.
+static_assert(!Each<AtLeast<0u>>::passes(std::array{Validated<int>{-1}}));
+static_assert(Validated<char, In<'a', 'b'>>::try_from('b') && Validated<bool, In<true>>::try_from(true));
+
+// Floating point uses the operators as they are, so a NaN fails each one.
+static_assert(Validated<double, AtLeast<0>, AtMost<1.5>>::try_from(1.5));
+
+// The Var forms. A signed variable for a size is a common one.
+std::size_t header_size = sizeof(Header);
+unsigned    pack        = 5;
+unsigned    low_byte    = 0xFF;
+int         max_items   = -1;
+std::vector<unsigned> allowed{4294967295u};
+
+void test_mixed_types() {
+    CHECK(!Validated<int, AtLeastVar<header_size>>::try_from(-1));
+    CHECK(!Validated<int, GreaterThanVar<header_size>>::try_from(-1));
+    CHECK(Validated<int, AtMostVar<header_size>>::try_from(-1).has_value());
+    CHECK(Validated<int, LessThanVar<header_size>>::try_from(-1).has_value());
+    CHECK(Validated<int, MultipleOfVar<pack>>::try_from(-5).has_value());
+    CHECK(!Validated<int, MultipleOfVar<pack>>::try_from(-1));
+    CHECK(!Validated<uint64_t, OnlyBitsVar<low_byte>>::try_from(uint64_t{1} << 40));
+    CHECK(!Validated<int, InVar<allowed>>::try_from(-1));
+    CHECK(!Validated<std::string, SizeAtMostVar<max_items>>::try_from("abc"));
+    CHECK(Validated<std::string, SizeAtLeastVar<max_items>>::try_from("abc").has_value());
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    CHECK(!AtLeast<0>::passes(nan) && !AtMost<0>::passes(nan));
+    CHECK(!LessThan<0>::passes(nan) && !GreaterThan<0>::passes(nan));
+}
+
 }  // namespace
 
 int main() {
     test_not_representable();
+    test_mixed_types();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

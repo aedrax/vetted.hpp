@@ -19,6 +19,13 @@ next version.
   on GCC. Now it compiles on both, and the check runs when the program does.
   `Quantity{70000}` did not compile before. Now it throws, or fails the build
   if it is `constexpr`.
+- A value and a rule parameter of different integer types compare by value.
+  `Validated<int, AtLeast<sizeof(Header)>>` accepted -1, and now rejects it.
+  This applies to `AtLeast`, `AtMost`, `GreaterThan`, `LessThan`, `Between`,
+  `In`, `NotIn` and `MultipleOf`, and to the `Var` rules, the size ones
+  included.
+- `OnlyBits` and `OnlyBitsVar` check the bits above a mask that is narrower
+  than the value. `Validated<uint64_t, OnlyBits<0xFFu>>` accepted `1 << 40`.
 
 ### Changed
 

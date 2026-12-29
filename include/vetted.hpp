@@ -421,6 +421,75 @@ struct fixed_string {
 // Rules about the value
 // ---------------------------------------------------------------------------
 
+namespace detail {
+
+// Comparisons for a value against the parameter of a rule. The two can have
+// different types, and the built-in operators convert a signed operand to
+// unsigned: -1 >= sizeof(int) is true. So integers compare by value here, as
+// std::cmp_less does. The unary plus makes an int of a char or a bool, which
+// std::cmp_less does not take, and reads the number in a Validated<int> or an
+// unscoped enum. Everything else uses the operator as it is.
+template <typename A, typename B>
+concept integers = requires(const A& a, const B& b) {
+    requires std::integral<decltype(+a)> && std::integral<decltype(+b)>;
+};
+
+template <typename A, typename B>
+constexpr bool equal(const A& a, const B& b) {
+    if constexpr (integers<A, B>) return std::cmp_equal(+a, +b);
+    else return a == b;
+}
+template <typename A, typename B>
+constexpr bool less_than(const A& a, const B& b) {
+    if constexpr (integers<A, B>) return std::cmp_less(+a, +b);
+    else return a < b;
+}
+template <typename A, typename B>
+constexpr bool greater_than(const A& a, const B& b) {
+    if constexpr (integers<A, B>) return std::cmp_greater(+a, +b);
+    else return a > b;
+}
+template <typename A, typename B>
+constexpr bool at_most(const A& a, const B& b) {
+    if constexpr (integers<A, B>) return std::cmp_less_equal(+a, +b);
+    else return a <= b;
+}
+template <typename A, typename B>
+constexpr bool at_least(const A& a, const B& b) {
+    if constexpr (integers<A, B>) return std::cmp_greater_equal(+a, +b);
+    else return a >= b;
+}
+
+// |n|, as the unsigned type of the same size. The smallest int has no
+// positive int, so the subtraction is unsigned.
+constexpr auto magnitude(std::integral auto n) {
+    using U = std::make_unsigned_t<decltype(n)>;
+    return n < 0 ? U{} - static_cast<U>(n) : static_cast<U>(n);
+}
+
+// v % n == 0. If only one of them is signed, -5 % 5u is not 0, so this
+// divides the magnitudes.
+template <typename V, typename N>
+constexpr bool multiple_of(const V& v, const N& n) {
+    if constexpr (integers<V, N>) {
+        if constexpr (std::is_signed_v<decltype(+v)> != std::is_signed_v<decltype(+n)>) {
+            return magnitude(+v) % magnitude(+n) == 0;
+        } else {
+            return v % n == 0;
+        }
+    } else {
+        return v % n == 0;
+    }
+}
+
+// True if v has no bits outside mask. The cast widens mask before the ~. In
+// ~0xFFu the high bits of a uint64_t are 0, so `v & ~mask` does not see them.
+constexpr bool only_bits(const auto& v, const auto& mask) {
+    return (v & ~static_cast<decltype(v & mask)>(mask)) == 0;
+}
+
+}  // namespace detail
+
 struct Positive {
     static constexpr bool passes(auto v) { return v > 0; }
     static std::string requirement() { return "> 0"; }
@@ -435,14 +504,14 @@ struct NonNegative {
 template <auto Min>
 struct AtLeast {
     static constexpr auto min = Min;
-    static constexpr bool passes(auto v) { return v >= Min; }
+    static constexpr bool passes(auto v) { return detail::at_least(v, Min); }
     static std::string requirement() { return ">= " + detail::to_text(Min); }
 };
 
 template <auto Max>
 struct AtMost {
     static constexpr auto max = Max;
-    static constexpr bool passes(auto v) { return v <= Max; }
+    static constexpr bool passes(auto v) { return detail::at_most(v, Max); }
     static std::string requirement() { return "<= " + detail::to_text(Max); }
 };
 
@@ -454,14 +523,14 @@ struct PowerOfTwo {
 template <auto N>
 struct LessThan {
     static constexpr auto bound = N;
-    static constexpr bool passes(auto v) { return v < N; }
+    static constexpr bool passes(auto v) { return detail::less_than(v, N); }
     static std::string requirement() { return "< " + detail::to_text(N); }
 };
 
 template <auto N>
 struct GreaterThan {
     static constexpr auto bound = N;
-    static constexpr bool passes(auto v) { return v > N; }
+    static constexpr bool passes(auto v) { return detail::greater_than(v, N); }
     static std::string requirement() { return "> " + detail::to_text(N); }
 };
 
@@ -493,7 +562,7 @@ template <auto N>
 struct MultipleOf {
     static_assert(N != 0, "MultipleOf<0> divides by zero");
     static constexpr auto divisor = N;
-    static constexpr bool passes(auto v) { return v % N == 0; }
+    static constexpr bool passes(auto v) { return detail::multiple_of(v, N); }
     static std::string requirement() { return "a multiple of " + detail::to_text(N); }
 };
 
@@ -537,7 +606,7 @@ struct FitsIn {
 template <auto Mask>
 struct OnlyBits {
     static constexpr auto mask = Mask;
-    static constexpr bool passes(auto v) { return (v & ~Mask) == 0; }
+    static constexpr bool passes(auto v) { return detail::only_bits(v, Mask); }
     static std::string requirement() { return "within bit mask " + detail::to_text(Mask); }
 };
 
@@ -563,7 +632,7 @@ struct Finite {
 template <auto... Allowed>
 struct In {
     static constexpr std::array values{Allowed...};
-    static constexpr bool passes(auto v) { return ((v == Allowed) || ...); }
+    static constexpr bool passes(auto v) { return (detail::equal(v, Allowed) || ...); }
     static std::string requirement() {
         std::string s = "one of {";
         ((s += detail::to_text(Allowed) + " "), ...);
@@ -1062,25 +1131,25 @@ constexpr auto current(const V& var) {
 
 template <auto& Min>
 struct AtLeastVar {
-    static constexpr bool passes(auto v) { return v >= detail::current(Min); }
+    static constexpr bool passes(auto v) { return detail::at_least(v, detail::current(Min)); }
     static std::string requirement() { return ">= " + detail::to_text(detail::current(Min)); }
 };
 
 template <auto& Max>
 struct AtMostVar {
-    static constexpr bool passes(auto v) { return v <= detail::current(Max); }
+    static constexpr bool passes(auto v) { return detail::at_most(v, detail::current(Max)); }
     static std::string requirement() { return "<= " + detail::to_text(detail::current(Max)); }
 };
 
 template <auto& N>
 struct LessThanVar {
-    static constexpr bool passes(auto v) { return v < detail::current(N); }
+    static constexpr bool passes(auto v) { return detail::less_than(v, detail::current(N)); }
     static std::string requirement() { return "< " + detail::to_text(detail::current(N)); }
 };
 
 template <auto& N>
 struct GreaterThanVar {
-    static constexpr bool passes(auto v) { return v > detail::current(N); }
+    static constexpr bool passes(auto v) { return detail::greater_than(v, detail::current(N)); }
     static std::string requirement() { return "> " + detail::to_text(detail::current(N)); }
 };
 
@@ -1090,7 +1159,7 @@ struct MultipleOfVar {
     static constexpr bool passes(auto v) {
         const auto n = detail::current(N);
         if (n == 0) return v == 0;
-        return v % n == 0;
+        return detail::multiple_of(v, n);
     }
     static std::string requirement() { return "a multiple of " + detail::to_text(detail::current(N)); }
 };
@@ -1125,7 +1194,7 @@ struct FitsInBitsVar {
 
 template <auto& Mask>
 struct OnlyBitsVar {
-    static constexpr bool passes(auto v) { return (v & ~detail::current(Mask)) == 0; }
+    static constexpr bool passes(auto v) { return detail::only_bits(v, detail::current(Mask)); }
     static std::string requirement() {
         return "within bit mask " + detail::to_text(detail::current(Mask));
     }
@@ -1148,7 +1217,7 @@ template <auto& Allowed>
 struct InVar {
     static constexpr bool passes(const auto& v) {
         for (const auto& a : Allowed) {
-            if (v == a) return true;
+            if (detail::equal(v, a)) return true;
         }
         return false;
     }
@@ -1166,19 +1235,19 @@ using NotInVar = Not<InVar<Values>>;
 // Container sizes. The variable holds a count, for example a std::size_t.
 template <auto& N>
 struct SizeIsVar {
-    static constexpr bool passes(const auto& c) { return std::size(c) == detail::current(N); }
+    static constexpr bool passes(const auto& c) { return detail::equal(std::size(c), detail::current(N)); }
     static std::string requirement() { return "of size " + detail::to_text(detail::current(N)); }
 };
 
 template <auto& N>
 struct SizeAtLeastVar {
-    static constexpr bool passes(const auto& c) { return std::size(c) >= detail::current(N); }
+    static constexpr bool passes(const auto& c) { return detail::at_least(std::size(c), detail::current(N)); }
     static std::string requirement() { return "of size >= " + detail::to_text(detail::current(N)); }
 };
 
 template <auto& N>
 struct SizeAtMostVar {
-    static constexpr bool passes(const auto& c) { return std::size(c) <= detail::current(N); }
+    static constexpr bool passes(const auto& c) { return detail::at_most(std::size(c), detail::current(N)); }
     static std::string requirement() { return "of size <= " + detail::to_text(detail::current(N)); }
 };
 
