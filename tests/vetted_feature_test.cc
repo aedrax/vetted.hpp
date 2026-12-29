@@ -164,11 +164,27 @@ void test_pointers() {
     CHECK(Name{"ann"}.take() == "ann" && Quantity{5}.take() == 5);
 }
 
+// ---------------------------------------------------------------------------
+// 3. A fixed list of strings
+// ---------------------------------------------------------------------------
+
+using Level = Validated<std::string_view, InText<"debug", "info">>;
+static_assert(Level{"info"} == "info" && !Level::try_from("inf") && !Level::try_from("") && !Level::try_from("INFO"));
+static_assert(Validated<std::string_view, NotInText<"root", "admin">>::try_from("ann"));
+static_assert(!Validated<std::string_view, NotInText<"root", "admin">>::try_from("root"));
+static_assert(InText<"debug", "info">::values.size() == 2 && InText<"debug", "info">::values[1] == "info");
+
+void test_text_list() {
+    CHECK(Level::violation("loud") == "value \"loud\": expected one of {\"debug\" \"info\"}");
+    CHECK(Validated<std::string, NotInText<"root">>::violation("root") == "value \"root\": expected not one of {\"root\"}");
+}
+
 }  // namespace
 
 int main() {
     test_text();
     test_pointers();
+    test_text_list();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

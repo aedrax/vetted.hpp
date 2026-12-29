@@ -22,6 +22,7 @@ next version.
   before. Write `p.get().use_count()` for `p->use_count()`.
 - `std::move(v).take()` moves the value out, for example to take a
   `std::unique_ptr` back.
+- `InText<"debug", "info">` and `NotInText`, for a fixed list of strings.
 - `Secret`, a rule that keeps the value out of the messages, for passwords and
   keys.
 

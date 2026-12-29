@@ -1323,6 +1323,25 @@ struct OnlyChars {
     }
 };
 
+// Passes if the text is one of the given strings: InText<"debug", "info">. In
+// cannot do this, because a string literal cannot be its argument. `values`
+// holds the strings in a std::array.
+template <fixed_string... Allowed>
+struct InText {
+    static_assert(sizeof...(Allowed) != 0, "InText<> passes nothing");
+    static constexpr std::array<std::string_view, sizeof...(Allowed)> values{Allowed.view()...};
+    static constexpr bool passes(std::string_view s) { return ((s == Allowed.view()) || ...); }
+    static std::string requirement() {
+        std::string s = "one of {";
+        ((s += detail::quoted(Allowed.view()) + " "), ...);
+        s.back() = '}';
+        return s;
+    }
+};
+
+template <fixed_string... Values>
+using NotInText = Not<InText<Values...>>;
+
 struct Hostname {
     static constexpr bool passes(std::string_view s) { return detail::is_hostname(s); }
     static std::string requirement() { return "a hostname"; }
