@@ -90,6 +90,8 @@ namespace vetted {
 //                             boundary, for untrusted input.
 //   - Validated::check(v)     (C++23) returns std::expected<Validated,
 //                             std::string>: the value, or the reason it failed.
+//   - Validated::parse(text)  for a number as text. Like try_from. The others
+//                             have one too: parse_check and parse_violation.
 //
 // Validated::violation(v) gives the reason without a value: the message of
 // the first rule that fails, or std::nullopt. Use it in C++20, where there is
@@ -321,6 +323,26 @@ template <typename T>
 concept parsable = std::is_arithmetic_v<T> && !std::same_as<T, bool> && !std::same_as<T, char> &&
                    requires(const char* p, T& v) { std::from_chars(p, p, v); };
 
+// Reads a number. The whole text must be the number.
+template <parsable T>
+constexpr std::errc read_number(std::string_view text, T& v) {
+    const char* const end = text.data() + text.size();
+    const auto [stop, error] = std::from_chars(text.data(), end, v);
+    return stop == end ? error : std::errc::invalid_argument;
+}
+
+// What read_number expected, for the message.
+template <parsable T>
+std::string number_requirement(std::errc error) {
+    const bool too_large = error == std::errc::result_out_of_range;
+    if constexpr (std::is_integral_v<T>) {
+        if (too_large) return FitsIn<T>::requirement();
+        return std::is_signed_v<T> ? "a whole number" : "a whole number >= 0";
+    } else {
+        return too_large ? "a number that its type can hold" : "a number";
+    }
+}
+
 // U is not T, reads as a number, and converts to T, which is an integer. The
 // conversion can change the value, so Validated runs FitsIn<T> before it. The
 // unary plus finds the number that a U holds.
@@ -490,6 +512,11 @@ class Validated {
         else visit(FitsIn<T>{});
     }
 
+    // The message for text that is not a T.
+    static std::string unreadable(std::string_view text, std::errc error) requires detail::parsable<T> {
+        return (hides<T> ? "value" : describe_value(text)) + ": expected " + detail::number_requirement<T>(error);
+    }
+
     struct already_checked {};
     constexpr Validated(T v, already_checked) : value_(std::move(v)) {}
 
@@ -549,10 +576,19 @@ public:
     // rule fails.
     [[nodiscard]] static constexpr std::optional<Validated> parse(std::string_view text) requires detail::parsable<T> {
         T v{};
-        const char* const end = text.data() + text.size();
-        const auto [stop, error] = std::from_chars(text.data(), end, v);
-        if (error != std::errc{} || stop != end) return std::nullopt;
+        if (detail::read_number(text, v) != std::errc{}) return std::nullopt;
         return try_from(v);
+    }
+
+    // The reason that parse(text) fails, or std::nullopt if it does not:
+    // "value \"abc\": expected a whole number". If the text is a number, this is
+    // violation() of the number: "value 5000: expected <= 1000".
+    [[nodiscard]] static constexpr std::optional<std::string> parse_violation(std::string_view text)
+        requires detail::parsable<T>
+    {
+        T v{};
+        if (const std::errc error = detail::read_number(text, v); error != std::errc{}) return unreadable(text, error);
+        return violation(v);
     }
 
     // The reason for a failure, with no exception. Runs the rules in order
@@ -638,6 +674,17 @@ public:
     [[nodiscard]] static constexpr std::expected<Validated, std::string> check(Validated<T, Proven...> other) {
         if (auto reason = violation(other)) return std::unexpected(std::move(*reason));
         return Validated{std::move(other.value_), already_checked{}};
+    }
+
+    // The same for a number as text: the value, or the text of parse_violation().
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> parse_check(std::string_view text)
+        requires detail::parsable<T>
+    {
+        T v{};
+        if (const std::errc error = detail::read_number(text, v); error != std::errc{}) {
+            return std::unexpected(unreadable(text, error));
+        }
+        return check(v);
     }
 #endif
 

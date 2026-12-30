@@ -27,6 +27,16 @@
 
 #include <vetted.hpp>
 
+// To name a type here builds every member of it, so each one must be right for
+// its T or have a `requires`.
+template class vetted::Validated<int, vetted::Positive>;
+template class vetted::Validated<double, vetted::Finite>;
+template class vetted::Validated<const char*, vetted::NotNull>;
+template class vetted::Validated<std::string, vetted::NonEmpty>;
+template class vetted::Validated<std::string, vetted::Secret>;
+template class vetted::Validated<std::string_view, vetted::NonEmpty>;
+template class vetted::Validated<std::vector<int>, vetted::NonEmpty>;
+
 namespace {
 
 int failures = 0;
@@ -277,9 +287,12 @@ void test_element() {
 // ---------------------------------------------------------------------------
 
 template <typename V>
-concept Parses = requires { V::parse("1"); };
+concept Parses = requires { V::parse("1"); V::parse_violation("1"); };
 static_assert(Parses<Quantity> && Parses<Validated<uint8_t>> && Parses<Validated<int8_t>>);
 static_assert(!Parses<Name> && !Parses<Validated<bool>> && !Parses<Validated<char>>);
+#if defined(__cpp_lib_constexpr_charconv)
+static_assert(Quantity::parse("250") == Quantity{250} && !Quantity::parse("abc") && !Quantity::parse_violation("250"));
+#endif
 
 // A template, so that the compiler skips the body where std::from_chars does not
 // read a double: libc++ before version 20.
@@ -288,6 +301,9 @@ void test_parse_fraction() {
     if constexpr (Parses<Price>) {
         CHECK(Price::parse("0.5") == Price{0.5} && Price::parse("1e3") == Price{1000.0});
         CHECK(!Price::parse("nan") && !Price::parse("inf") && !Price::parse("1e999") && !Price::parse("0,5"));
+        CHECK(!Price::parse_violation("0.5") && Price::parse_violation("inf")->ends_with(": expected finite"));
+        CHECK(Price::parse_violation("0,5") == "value \"0,5\": expected a number");
+        CHECK(Price::parse_violation("1e999") == "value \"1e999\": expected a number that its type can hold");
     }
 }
 
@@ -301,6 +317,28 @@ void test_parse() {
     CHECK(Validated<int8_t>::parse("65").value().get() == 65);   // the number, not the character
     CHECK(!Validated<unsigned>::parse("-1"));
     test_parse_fraction<Validated<double, Finite, Positive>>();
+}
+
+void test_parse_reason() {
+    CHECK(!Quantity::parse_violation("250"));
+    CHECK(Quantity::parse_violation("5000") == "value 5000: expected <= 1000");
+    CHECK(Quantity::parse_violation("abc") == "value \"abc\": expected a whole number");
+    CHECK(Quantity::parse_violation("") == "value \"\": expected a whole number");
+    CHECK(Quantity::parse_violation("2.5") == "value \"2.5\": expected a whole number");
+    CHECK(Quantity::parse_violation("70000") == "value \"70000\": expected representable in a signed 16-bit integer");
+    CHECK(Quantity::parse_violation("70000 items") == "value \"70000 items\": expected a whole number");
+    CHECK(Validated<unsigned>::parse_violation("-1") == "value \"-1\": expected a whole number >= 0");
+    // Text from outside: a line break is escaped, and long text is cut. A secret does not show.
+    CHECK(Quantity::parse_violation("1\n2") == "value \"1\\n2\": expected a whole number");
+    CHECK(Quantity::parse_violation(std::string(5000, '1'))->size() < 200);
+    CHECK(KeyPin::parse_violation("12x4") == "value: expected a whole number");
+    CHECK(KeyPin::parse_violation("99999999999") == "value: expected representable in a signed 32-bit integer");
+    CHECK(KeyPin::parse_violation("-7") == "value: expected > 0");
+#if defined(__cpp_lib_expected)
+    CHECK(Quantity::parse_check("250") == Quantity{250} && Quantity::parse_check("abc").error() == Quantity::parse_violation("abc"));
+    CHECK(Quantity::parse_check("5000").error() == "value 5000: expected <= 1000");
+    CHECK(KeyPin::parse_check("12x4").error() == "value: expected a whole number");
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -437,6 +475,7 @@ int main() {
     test_all_failures();
     test_element();
     test_parse();
+    test_parse_reason();
     test_container();
     test_join();
     test_which_rule();
