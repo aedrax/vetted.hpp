@@ -131,6 +131,9 @@ error: constraints not satisfied for class template 'Validated' [with T = int, R
 note: because 'Rule::requirement()' would be invalid: no member named 'requirement' in 'Even'
 ```
 
+A rule of the toolbox that does not fit `T` stops at the same line:
+`Validated<std::string, Positive>`.
+
 ### Ways in
 
 | | When | On failure |

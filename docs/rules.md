@@ -15,6 +15,10 @@ struct PowerOfTwo {
 };
 ```
 
+This one accepts any type at the `using` line, and `Validated<std::string, PowerOfTwo>`
+is an error only when you make a value. To stop at the `using` line, say what the
+type must have: `passes(std::integral auto v)`.
+
 A rule can take parameters. Give each parameter as a `static constexpr`
 member, so code can read it (see [Reading the rules of a type](#reading-the-rules-of-a-type)):
 

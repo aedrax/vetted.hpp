@@ -1238,6 +1238,66 @@ constexpr bool at_least(const A& a, const B& b) {
     else return a >= b;
 }
 
+// False for a class that has no definition yet. A variable and not a `requires`,
+// because GCC stops when the result of a `requires` changes later in the file.
+template <typename V, typename = void>
+constexpr bool complete = false;
+template <typename V>
+constexpr bool complete<V, std::void_t<decltype(sizeof(V))>> = true;
+
+// A struct can have a list of itself: a std::vector<std::pair<int, Node>> in Node. A
+// test of the std::pair at the `using` line is then an error, because Node has no
+// definition yet. So these say which types that line can test. For all others, the
+// first use of the rule is the test.
+//
+// `whole` is for an element: a number, an enum, a pointer, and a template of only
+// those, such as a std::string. `testable` is for a T: also a class of your own.
+template <typename V>
+constexpr bool whole = std::is_scalar_v<V>;
+template <typename V>
+constexpr bool testable = complete<V>;
+template <typename V, typename... Args>
+concept whole_with = (whole<Args> && ...) && complete<V>;
+template <template <typename...> typename C, typename... Args>
+constexpr bool whole<C<Args...>> = whole_with<C<Args...>, Args...>;
+template <template <typename...> typename C, typename... Args>
+constexpr bool testable<C<Args...>> = whole_with<C<Args...>, Args...>;
+template <typename T, RuleFor<T>... Rules>
+constexpr bool whole<Validated<T, Rules...>> = whole<T>;
+template <typename T, RuleFor<T>... Rules>
+constexpr bool testable<Validated<T, Rules...>> = testable<T>;
+
+// What a rule needs from a type. With these, a rule that does not fit T is an
+// error at the `using` line: Validated<std::string, Positive>. The V is not const,
+// because the rules take a copy, and a type can have an operator that is not const.
+template <typename V, typename... N>
+concept has_equal = requires(V& v, const N&... n) { (void(v == n), ...); };
+template <typename V, typename N>
+concept has_less_than = requires(V& v, const N& n) { v < n; };
+template <typename V, typename N>
+concept has_greater_than = requires(V& v, const N& n) { v > n; };
+template <typename V, typename N>
+concept has_at_most = requires(V& v, const N& n) { v <= n; };
+template <typename V, typename N>
+concept has_at_least = requires(V& v, const N& n) { v >= n; };
+template <typename V, typename N>
+concept has_remainder = requires(V& v, const N& n) { v % n == 0; };
+template <typename V, typename N>
+concept has_bits = requires(V& v, const N& n) { (v & n) == n; };
+template <typename C>
+concept has_size = requires(const C& c) { std::size(c); };
+template <typename C>
+concept has_empty = requires(const C& c) { std::empty(c); };
+// Not with a `*`, because the compiler then needs the definition of the element type.
+template <typename C>
+concept has_elements = !testable<C> || requires(const C& c) { std::begin(c); std::end(c); };
+template <typename P>
+concept has_null = !testable<P> || has_equal<P, std::nullptr_t>;
+template <typename C>
+concept has_bytes = has_elements<C> && requires(const C& c) { static_cast<unsigned char>(*std::begin(c)); };
+template <typename V>
+concept has_difference = requires(V& v) { v - v == 0; };
+
 // |n|, as the unsigned type of the same size. The smallest int has no
 // positive int, so the subtraction is unsigned.
 constexpr auto magnitude(std::integral auto n) {
@@ -1274,70 +1334,70 @@ constexpr bool only_bits(const auto& v, const auto& mask) {
 }  // namespace detail
 
 struct Positive {
-    static constexpr bool passes(auto v) { return v > 0; }
+    static constexpr bool passes(detail::has_greater_than<int> auto v) { return v > 0; }
     static std::string requirement() { return "> 0"; }
 };
 
 // Zero or more. Positive, NonZero and NonNegative are the three sign checks.
 struct NonNegative {
-    static constexpr bool passes(auto v) { return v >= 0; }
+    static constexpr bool passes(detail::has_at_least<int> auto v) { return v >= 0; }
     static std::string requirement() { return ">= 0"; }
 };
 
 template <auto Min>
 struct AtLeast {
     static constexpr auto min = Min;
-    static constexpr bool passes(auto v) { return detail::at_least(v, Min); }
+    static constexpr bool passes(detail::has_at_least<decltype(Min)> auto v) { return detail::at_least(v, Min); }
     static std::string requirement() { return ">= " + detail::to_text(Min); }
 };
 
 template <auto Max>
 struct AtMost {
     static constexpr auto max = Max;
-    static constexpr bool passes(auto v) { return detail::at_most(v, Max); }
+    static constexpr bool passes(detail::has_at_most<decltype(Max)> auto v) { return detail::at_most(v, Max); }
     static std::string requirement() { return "<= " + detail::to_text(Max); }
 };
 
 struct PowerOfTwo {
-    static constexpr bool passes(auto v) { return v > 0 && (v & (v - 1)) == 0; }
+    static constexpr bool passes(detail::has_bits<int> auto v) { return v > 0 && (v & (v - 1)) == 0; }
     static std::string requirement() { return "a power of two"; }
 };
 
 template <auto N>
 struct LessThan {
     static constexpr auto bound = N;
-    static constexpr bool passes(auto v) { return detail::less_than(v, N); }
+    static constexpr bool passes(detail::has_less_than<decltype(N)> auto v) { return detail::less_than(v, N); }
     static std::string requirement() { return "< " + detail::to_text(N); }
 };
 
 template <auto N>
 struct GreaterThan {
     static constexpr auto bound = N;
-    static constexpr bool passes(auto v) { return detail::greater_than(v, N); }
+    static constexpr bool passes(detail::has_greater_than<decltype(N)> auto v) { return detail::greater_than(v, N); }
     static std::string requirement() { return "> " + detail::to_text(N); }
 };
 
 // Unlike Positive, this allows negative values. Use it for divisors and
 // strides, where -1 is valid and 0 is not.
 struct NonZero {
-    static constexpr bool passes(auto v) { return v != 0; }
+    static constexpr bool passes(detail::has_equal<int> auto v) { return v != 0; }
     static std::string requirement() { return "non-zero"; }
 };
 
 struct Even {
-    static constexpr bool passes(auto v) { return v % 2 == 0; }
+    static constexpr bool passes(detail::has_remainder<int> auto v) { return v % 2 == 0; }
     static std::string requirement() { return "even"; }
 };
 
 struct Odd {
-    static constexpr bool passes(auto v) { return v % 2 != 0; }
+    static constexpr bool passes(detail::has_remainder<int> auto v) { return v % 2 != 0; }
     static std::string requirement() { return "odd"; }
 };
 
 // For raw pointers and smart pointers. Put it first, so the rules
 // after it never read through a null pointer.
 struct NotNull {
-    static constexpr bool passes(const auto& p) { return p != nullptr; }
+    static constexpr bool passes(const detail::has_null auto& p) { return p != nullptr; }
     static std::string requirement() { return "not null"; }
 };
 
@@ -1345,7 +1405,7 @@ template <auto N>
 struct MultipleOf {
     static_assert(N != 0, "MultipleOf<0> divides by zero");
     static constexpr auto divisor = N;
-    static constexpr bool passes(auto v) { return detail::multiple_of(v, N); }
+    static constexpr bool passes(detail::has_remainder<decltype(N)> auto v) { return detail::multiple_of(v, N); }
     static std::string requirement() { return "a multiple of " + detail::to_text(N); }
 };
 
@@ -1389,7 +1449,7 @@ struct FitsIn {
 template <auto Mask>
 struct OnlyBits {
     static constexpr auto mask = Mask;
-    static constexpr bool passes(auto v) { return detail::only_bits(v, Mask); }
+    static constexpr bool passes(detail::has_bits<decltype(Mask)> auto v) { return detail::only_bits(v, Mask); }
     static std::string requirement() { return "within bit mask " + detail::to_text(Mask); }
 };
 
@@ -1398,7 +1458,7 @@ struct OnlyBits {
 template <auto Mask>
 struct HasBits {
     static constexpr auto mask = Mask;
-    static constexpr bool passes(auto v) { return (v & Mask) == Mask; }
+    static constexpr bool passes(detail::has_bits<decltype(Mask)> auto v) { return (v & Mask) == Mask; }
     static std::string requirement() { return "with bit mask " + detail::to_text(Mask) + " set"; }
 };
 
@@ -1410,7 +1470,7 @@ struct HasBits {
 // removes this check. Each other way to test for them goes the same way. So the
 // build stops there.
 struct Finite {
-    static constexpr bool passes(auto v) {
+    static constexpr bool passes(detail::has_difference auto v) {
 #if (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__) || defined(_M_FP_FAST)
         static_assert(!std::is_floating_point_v<decltype(v)>,
                       "the compiler removes the rule Finite with -ffast-math: add -fno-finite-math-only after it");
@@ -1426,7 +1486,7 @@ struct Finite {
 template <auto... Allowed>
 struct In {
     [[maybe_unused]] static constexpr std::array values{Allowed...};
-    static constexpr bool passes(auto v) { return (detail::equal(v, Allowed) || ...); }
+    static constexpr bool passes(detail::has_equal<decltype(Allowed)...> auto v) { return (detail::equal(v, Allowed) || ...); }
     static std::string requirement() {
         std::string s = "one of {";
         ((s += detail::to_text(Allowed) + " "), ...);
@@ -1458,6 +1518,20 @@ struct AnyOf;
 
 namespace detail {
 
+// True if every rule takes a V. The rules use it as `const fits<Rule> auto& v`,
+// because GCC 11 and 12 can crash on a `requires fits<decltype(v), Rule>`.
+template <typename V, typename... Rules>
+concept fits = requires(const V& v) { (void(Rules::passes(v)), ...); };
+
+// True if the function or lambda of a Satisfies takes a V. Always true for a lambda
+// with an `auto` parameter: this test would compile its body here, and the body can
+// need a type that is defined later in the file.
+template <typename F>
+concept one_signature = !std::is_class_v<F> || requires { &F::operator(); };
+template <typename V, auto Predicate>
+concept predicate_fits =
+    !testable<V> || !one_signature<std::remove_cv_t<decltype(Predicate)>> || requires(const V& v) { Predicate(v); };
+
 // The word that joins the parts of a rule in its message.
 enum class joined_by { nothing, and_, or_ };
 template <typename Rule>
@@ -1484,7 +1558,7 @@ std::string part(bool parentheses = joiner<Rule> != joined_by::nothing) {
 template <typename... Rules>
 struct AllOf {
     static_assert(detail::in_order<Rules...>, "no size passes: the first limit of SizeBetween is more than the second");
-    static constexpr bool passes(const auto& v) { return (Rules::passes(v) && ...); }
+    static constexpr bool passes(const detail::fits<Rules...> auto& v) { return (Rules::passes(v) && ...); }
     static std::string requirement() {
         std::string s;
         ((s += (s.empty() ? "" : " and ") +
@@ -1496,7 +1570,7 @@ struct AllOf {
 // Passes if at least one listed rule passes.
 template <typename... Rules>
 struct AnyOf {
-    static constexpr bool passes(const auto& v) { return (Rules::passes(v) || ...); }
+    static constexpr bool passes(const detail::fits<Rules...> auto& v) { return (Rules::passes(v) || ...); }
     static std::string requirement() {
         std::string s;
         ((s += (s.empty() ? "" : ", or ") + Rules::requirement()), ...);
@@ -1507,7 +1581,7 @@ struct AnyOf {
 // Passes if the wrapped rule fails.
 template <typename Rule>
 struct Not {
-    static constexpr bool passes(const auto& v) { return !Rule::passes(v); }
+    static constexpr bool passes(const detail::fits<Rule> auto& v) { return !Rule::passes(v); }
     static std::string requirement() { return "not " + detail::part<Rule>(); }
 };
 
@@ -1517,7 +1591,7 @@ struct Not {
 template <typename Rule, fixed_string Description>
 struct Named {
     static constexpr std::string_view description = Description.view();
-    static constexpr bool passes(const auto& v) { return Rule::passes(v); }
+    static constexpr bool passes(const detail::fits<Rule> auto& v) { return Rule::passes(v); }
     static std::string requirement() { return Description.data; }
 };
 
@@ -1569,14 +1643,16 @@ struct AllOf<AtLeast<Lo>, AtMost<Hi>> {
     static_assert(detail::in_order<AtLeast<Lo>, AtMost<Hi>>, "no value passes: the first limit of Between is more than the second");
     static constexpr auto min = Lo;
     static constexpr auto max = Hi;
-    static constexpr bool passes(const auto& v) { return AtLeast<Lo>::passes(v) && AtMost<Hi>::passes(v); }
+    static constexpr bool passes(const detail::fits<AtLeast<Lo>, AtMost<Hi>> auto& v) {
+        return AtLeast<Lo>::passes(v) && AtMost<Hi>::passes(v);
+    }
     static std::string requirement() { return AtLeast<Lo>::requirement() + " and " + AtMost<Hi>::requirement(); }
 };
 
 template <auto... Values>
 struct Not<In<Values...>> {
     [[maybe_unused]] static constexpr auto values = In<Values...>::values;
-    static constexpr bool passes(const auto& v) { return !In<Values...>::passes(v); }
+    static constexpr bool passes(const detail::fits<In<Values...>> auto& v) { return !In<Values...>::passes(v); }
     static std::string requirement() { return "not " + In<Values...>::requirement(); }
 };
 
@@ -1591,28 +1667,28 @@ using PortNumber = Named<Between<1, 65535>, "a port number 1..65535">;
 // std::string_view, std::vector, std::array, std::span, and so on.
 
 struct NonEmpty {
-    static constexpr bool passes(const auto& c) { return !std::empty(c); }
+    static constexpr bool passes(const detail::has_empty auto& c) { return !std::empty(c); }
     static std::string requirement() { return "non-empty"; }
 };
 
 template <std::size_t N>
 struct SizeIs {
     static constexpr std::size_t size = N;
-    static constexpr bool passes(const auto& c) { return std::size(c) == N; }
+    static constexpr bool passes(const detail::has_size auto& c) { return std::size(c) == N; }
     static std::string requirement() { return "of size " + detail::to_text(N); }
 };
 
 template <std::size_t N>
 struct SizeAtLeast {
     static constexpr std::size_t min = N;
-    static constexpr bool passes(const auto& c) { return std::size(c) >= N; }
+    static constexpr bool passes(const detail::has_size auto& c) { return std::size(c) >= N; }
     static std::string requirement() { return "of size >= " + detail::to_text(N); }
 };
 
 template <std::size_t N>
 struct SizeAtMost {
     static constexpr std::size_t max = N;
-    static constexpr bool passes(const auto& c) { return std::size(c) <= N; }
+    static constexpr bool passes(const detail::has_size auto& c) { return std::size(c) <= N; }
     static std::string requirement() { return "of size <= " + detail::to_text(N); }
 };
 
@@ -1622,11 +1698,31 @@ constexpr bool detail::in_order<SizeAtLeast<Lo>, SizeAtMost<Hi>> = Lo <= Hi;
 template <std::size_t Lo, std::size_t Hi>
 using SizeBetween = AllOf<SizeAtLeast<Lo>, SizeAtMost<Hi>>;
 
+namespace detail {
+
+// The type of an element, or void if the iterator does not name it.
+template <typename C>
+struct element {
+    using type = void;
+};
+template <typename C>
+    requires requires(const C& c) { typename std::iterator_traits<decltype(std::begin(c))>::reference; }
+struct element<C> {
+    using type = std::remove_cvref_t<typename std::iterator_traits<decltype(std::begin(std::declval<const C&>()))>::reference>;
+};
+
+// True if Rule takes an element, or if the `using` line cannot test that.
+template <typename C, typename Rule>
+concept elements_fit =
+    has_elements<C> && (!testable<C> || !whole<typename element<C>::type> || fits<typename element<C>::type, Rule>);
+
+}  // namespace detail
+
 // Passes if every element passes Rule. The template parameter is a rule type,
 // so the whole toolbox applies to elements. Example: Each<Between<0, 100>>.
 template <typename Rule>
 struct Each {
-    static constexpr bool passes(const auto& c) {
+    static constexpr bool passes(const detail::elements_fit<Rule> auto& c) {
         for (const auto& element : c) {
             if (!Rule::passes(element)) return false;
         }
@@ -1669,7 +1765,7 @@ struct Each {
 // A hand-written loop, because <algorithm> alone would be a third of the
 // compile time of this header.
 struct Sorted {
-    static constexpr bool passes(const auto& c) {
+    static constexpr bool passes(const detail::has_elements auto& c) {
         auto it = std::begin(c);
         if (it == std::end(c)) return true;
         for (auto prev = it++; it != std::end(c); prev = it++) {
@@ -1685,7 +1781,7 @@ struct Sorted {
 // outside, put a size limit before it, such as SizeAtMost<1000>: 100,000
 // elements take most of a second.
 struct Unique {
-    static constexpr bool passes(const auto& c) {
+    static constexpr bool passes(const detail::has_elements auto& c) {
         for (auto i = std::begin(c); i != std::end(c); ++i) {
             for (auto j = std::next(i); j != std::end(c); ++j) {
                 if (*i == *j) return false;
@@ -2048,7 +2144,7 @@ struct Uuid {
 // also works on a std::vector<uint8_t> or std::span<const std::byte> straight
 // off the wire.
 struct Utf8 {
-    static constexpr bool passes(const auto& bytes) { return detail::is_utf8(std::begin(bytes), std::end(bytes)); }
+    static constexpr bool passes(const detail::has_bytes auto& bytes) { return detail::is_utf8(std::begin(bytes), std::end(bytes)); }
     static std::string requirement() { return "well-formed UTF-8"; }
 };
 
@@ -2110,32 +2206,40 @@ inline constexpr std::size_t shown_list_bytes = 500;
 
 template <auto& Min>
 struct AtLeastVar {
-    static constexpr bool passes(auto v) { return detail::at_least(v, detail::current(Min)); }
+    static constexpr bool passes(detail::has_at_least<decltype(detail::current(Min))> auto v) {
+        return detail::at_least(v, detail::current(Min));
+    }
     static std::string requirement() { return ">= " + detail::to_text(detail::current(Min)); }
 };
 
 template <auto& Max>
 struct AtMostVar {
-    static constexpr bool passes(auto v) { return detail::at_most(v, detail::current(Max)); }
+    static constexpr bool passes(detail::has_at_most<decltype(detail::current(Max))> auto v) {
+        return detail::at_most(v, detail::current(Max));
+    }
     static std::string requirement() { return "<= " + detail::to_text(detail::current(Max)); }
 };
 
 template <auto& N>
 struct LessThanVar {
-    static constexpr bool passes(auto v) { return detail::less_than(v, detail::current(N)); }
+    static constexpr bool passes(detail::has_less_than<decltype(detail::current(N))> auto v) {
+        return detail::less_than(v, detail::current(N));
+    }
     static std::string requirement() { return "< " + detail::to_text(detail::current(N)); }
 };
 
 template <auto& N>
 struct GreaterThanVar {
-    static constexpr bool passes(auto v) { return detail::greater_than(v, detail::current(N)); }
+    static constexpr bool passes(detail::has_greater_than<decltype(detail::current(N))> auto v) {
+        return detail::greater_than(v, detail::current(N));
+    }
     static std::string requirement() { return "> " + detail::to_text(detail::current(N)); }
 };
 
 // If the variable is 0, only 0 passes. There is no division by zero.
 template <auto& N>
 struct MultipleOfVar {
-    static constexpr bool passes(auto v) {
+    static constexpr bool passes(detail::has_remainder<decltype(detail::current(N))> auto v) {
         const auto n = detail::current(N);
         if (n == 0) return v == 0;
         return detail::multiple_of(v, n);
@@ -2173,7 +2277,9 @@ struct FitsInBitsVar {
 
 template <auto& Mask>
 struct OnlyBitsVar {
-    static constexpr bool passes(auto v) { return detail::only_bits(v, detail::current(Mask)); }
+    static constexpr bool passes(detail::has_bits<decltype(detail::current(Mask))> auto v) {
+        return detail::only_bits(v, detail::current(Mask));
+    }
     static std::string requirement() {
         return "within bit mask " + detail::to_text(detail::current(Mask));
     }
@@ -2181,7 +2287,7 @@ struct OnlyBitsVar {
 
 template <auto& Mask>
 struct HasBitsVar {
-    static constexpr bool passes(auto v) {
+    static constexpr bool passes(detail::has_bits<decltype(detail::current(Mask))> auto v) {
         const auto m = detail::current(Mask);
         return (v & m) == m;
     }
@@ -2196,7 +2302,7 @@ struct HasBitsVar {
 // the first values if the list is long: "one of {1 2 3 ... (1000 values)}".
 template <auto& Allowed>
 struct InVar {
-    static constexpr bool passes(const auto& v) {
+    static constexpr bool passes(const detail::has_equal<decltype(*std::begin(Allowed))> auto& v) {
         if constexpr (detail::finds<std::remove_cvref_t<decltype(Allowed)>, std::remove_cvref_t<decltype(v)>>) {
             // The set can have a comparison of its own, and a std::set finds a NaN
             // that it does not have. So the value that it finds must be equal too.
@@ -2230,19 +2336,19 @@ using NotInVar = Not<InVar<Values>>;
 // Container sizes. The variable holds a count, for example a std::size_t.
 template <auto& N>
 struct SizeIsVar {
-    static constexpr bool passes(const auto& c) { return detail::equal(std::size(c), detail::current(N)); }
+    static constexpr bool passes(const detail::has_size auto& c) { return detail::equal(std::size(c), detail::current(N)); }
     static std::string requirement() { return "of size " + detail::to_text(detail::current(N)); }
 };
 
 template <auto& N>
 struct SizeAtLeastVar {
-    static constexpr bool passes(const auto& c) { return detail::at_least(std::size(c), detail::current(N)); }
+    static constexpr bool passes(const detail::has_size auto& c) { return detail::at_least(std::size(c), detail::current(N)); }
     static std::string requirement() { return "of size >= " + detail::to_text(detail::current(N)); }
 };
 
 template <auto& N>
 struct SizeAtMostVar {
-    static constexpr bool passes(const auto& c) { return detail::at_most(std::size(c), detail::current(N)); }
+    static constexpr bool passes(const detail::has_size auto& c) { return detail::at_most(std::size(c), detail::current(N)); }
     static std::string requirement() { return "of size <= " + detail::to_text(detail::current(N)); }
 };
 
@@ -2295,7 +2401,7 @@ struct OnlyCharsVar {
 template <auto Predicate, fixed_string Description>
 struct Satisfies {
     static constexpr std::string_view description = Description.view();
-    static constexpr bool passes(const auto& v) { return Predicate(v); }
+    static constexpr bool passes(const detail::predicate_fits<Predicate> auto& v) { return Predicate(v); }
     static std::string requirement() { return Description.data; }
 };
 

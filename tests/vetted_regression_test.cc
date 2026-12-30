@@ -22,6 +22,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -610,7 +611,7 @@ struct Digits {   // text that takes a number
     Digits(int n) : text(std::to_string(n)) {}
     operator std::string_view() const { return text; }
 };
-static_assert(takes<Validated<Digits, NonEmpty>, int>);
+static_assert(takes<Validated<Digits, NotBlank>, int>);
 static_assert(takes<Validated<std::shared_ptr<int>, Secret>, std::nullptr_t> && takes<Validated<const char*, NotNull>, const char*>);
 
 void test_null() {
@@ -824,6 +825,104 @@ void test_parts() {
     CHECK((Not<AllOf<Even>>::requirement() == "not even" && Not<AnyOf<Even>>::requirement() == "not even" && Each<Positive>::requirement() == "each element > 0"));
 }
 
+// ---------------------------------------------------------------------------
+// 19. A rule that does not fit T is an error at the `using` line
+// ---------------------------------------------------------------------------
+
+template <typename T, typename... Rules>
+concept fit = requires { typename Validated<T, Rules...>; };
+
+int limit = 5;
+std::chrono::milliseconds timeout{5000};
+template <typename T>
+constexpr bool no_number_rule = !fit<T, Positive> && !fit<T, NonNegative> && !fit<T, NonZero> && !fit<T, AtLeast<1>> && !fit<T, AtMost<1>> &&
+    !fit<T, LessThan<1>> && !fit<T, GreaterThan<1>> && !fit<T, Between<0, 1>> && !fit<T, In<0, 1>> && !fit<T, NotIn<0, 1>> &&
+    !fit<T, MultipleOf<5>> && !fit<T, Even> && !fit<T, Odd> && !fit<T, PowerOfTwo> && !fit<T, OnlyBits<1>> && !fit<T, HasBits<1>> &&
+    !fit<T, Finite> && !fit<T, FitsIn<int>> && !fit<T, FitsInBits<8>> && !fit<T, AtLeastVar<limit>> && !fit<T, AtMostVar<limit>> &&
+    !fit<T, LessThanVar<limit>> && !fit<T, GreaterThanVar<limit>> && !fit<T, MultipleOfVar<limit>> && !fit<T, OnlyBitsVar<limit>> &&
+    !fit<T, HasBitsVar<limit>> && !fit<T, FitsInBitsVar<limit>> && !fit<T, InVar<few_ids>> && !fit<T, PortNumber>;
+template <typename T>
+constexpr bool no_list_rule = !fit<T, NonEmpty> && !fit<T, SizeIs<1>> && !fit<T, SizeAtLeast<1>> && !fit<T, SizeAtMost<1>> && !fit<T, SizeBetween<1, 2>> &&
+    !fit<T, Each<Positive>> && !fit<T, Sorted> && !fit<T, Unique> && !fit<T, Utf8> && !fit<T, SizeIsVar<limit>> && !fit<T, SizeAtLeastVar<limit>> &&
+    !fit<T, SizeAtMostVar<limit>> && !fit<T, NotNull> && !fit<T, NotBlank> && !fit<T, Hostname> && !fit<T, StartsWith<"a">>;
+static_assert(no_number_rule<std::string> && no_number_rule<std::vector<int>> && no_number_rule<Label>);
+static_assert(no_list_rule<int> && no_list_rule<double> && no_list_rule<Label>);
+static_assert(!fit<double, Even> && !fit<double, MultipleOf<5>> && !fit<double, OnlyBits<1>> && !fit<int*, Positive>);
+// Also inside another rule, and for the elements of a list.
+static_assert(!fit<std::string, Not<Positive>> && !fit<std::string, AllOf<NonEmpty, Even>> && !fit<std::string, AnyOf<NonEmpty, Even>>);
+static_assert(!fit<std::string, Named<Positive, "x">> && !fit<std::vector<int>, Each<NonEmpty>> && fit<std::vector<int>, Each<Positive>>);
+static_assert(!fit<std::vector<std::string>, Each<Positive>> && fit<std::vector<std::string>, Each<Hostname>>);
+constexpr bool is_even(int n) { return n % 2 == 0; }
+static_assert(!fit<std::string, Satisfies<[](int n) { return n % 2 == 0; }, "even">>);
+static_assert(!fit<std::string, Satisfies<is_even, "even">> && fit<int, Satisfies<is_even, "even">> && fit<Validated<int, Positive>, Satisfies<is_even, "even">>);
+static_assert(fit<double, Positive, Finite, Between<0, 1>, In<1, 2>, AtMostVar<limit>> && fit<std::chrono::seconds, AtMostVar<timeout>>);
+static_assert(fit<std::unique_ptr<int>, NotNull, AnyOf<NotNull, Not<NotNull>>, Named<NotNull, "x">, Secret, Tag<"x">>);
+
+// A type with operators that are not const.
+struct Meters {
+    int count;
+    constexpr bool operator>(int n) { return count > n; }
+    constexpr int operator%(int n) { return count % n; }
+};
+static_assert(Validated<Meters, Positive, Even, Not<Odd>>::try_from(Meters{4}) && !Validated<Meters, Positive, Even>::try_from(Meters{3}));
+
+// A type that is not complete at the `using` line.
+struct Later;
+using Checked = Validated<Later, Satisfies<[](const auto& later) { return (later.value > 0); }, "a value > 0">>;
+inline constexpr auto has_value = [](const auto& later) { return later->value > 0; };
+using LaterPtr = Validated<std::shared_ptr<const Later>, NotNull, Satisfies<has_value, "a value > 0">>;
+struct LaterList { Validated<std::vector<LaterList>, Satisfies<[](const auto& list) { return list.size() < 2; }, "short">> list; };
+struct Later { int value; };
+static_assert(Checked::try_from(Later{1}) && !Checked::try_from(Later{0}));
+
+// A type that has a list of itself is not complete either.
+struct Node;
+struct ValidNode {
+    static bool passes(const Node& node);
+    static std::string requirement() { return "a value >= 0"; }
+};
+struct Node {
+    int value = 0;
+    Validated<std::vector<Node>, SizeAtMost<2>, Each<ValidNode>, Each<Not<Not<ValidNode>>>, Each<AtMost<100>>, Each<Satisfies<[](const auto& node) { return node.value != 50; }, "not 50">>, Unique> children{std::vector<Node>{}};
+    friend bool operator==(const Node& a, const Node& b) { return a.value == b.value; }
+    friend bool operator<=(const Node& a, int n) { return a.value <= n; }
+};
+bool ValidNode::passes(const Node& node) { return node.value >= 0; }
+
+// A type that has itself in a template. A std::pair<std::string, Json> has no
+// definition inside Json, so the `using` line must not test it.
+struct HasKey {
+    static bool passes(const auto& member) { return !member.first.empty(); }
+    static std::string requirement() { return "a key"; }
+};
+inline constexpr auto any_value = [](const auto&) { return true; };
+struct Json {
+    using Member = std::pair<std::string, Json>;
+    std::shared_ptr<Validated<std::vector<Member>, SizeAtMost<2>, Each<HasKey>, Not<Not<Each<HasKey>>>, Unique>> list;
+    std::shared_ptr<Validated<std::map<std::string, Json>, NonEmpty, Each<HasKey>>> map;
+    std::shared_ptr<Validated<std::unordered_map<std::string, Json>, Each<Named<HasKey, "a key">>>> hash_map;
+    std::shared_ptr<Validated<std::vector<std::optional<Json>>, Each<Satisfies<any_value, "any">>, Sorted>> optionals;
+    std::shared_ptr<Validated<std::shared_ptr<Member>, NotNull>> pointer;
+    std::shared_ptr<Validated<Member, Satisfies<any_value, "any">>> member;
+    friend auto operator<=>(const Json& a, const Json& b) { return a.list <=> b.list; }
+    friend bool operator==(const Json& a, const Json& b) { return a.list == b.list; }
+};
+
+void test_recursive() {
+    using List = decltype(Json::list)::element_type;
+    CHECK(List::try_from({{"a", Json{}}}) && !List::try_from({{"a", Json{}}, {"a", Json{}}}));
+    CHECK(List::violation({{"a", Json{}}, {"", Json{}}}) == "element 1: value: expected a key");
+    CHECK(!decltype(Json::map)::element_type::try_from({{"", Json{}}}) && !decltype(Json::hash_map)::element_type::try_from({{"", Json{}}}));
+    CHECK(decltype(Json::optionals)::element_type::try_from({std::nullopt, Json{}}) && decltype(Json::member)::element_type::try_from({"a", Json{}}));
+    CHECK(!decltype(Json::pointer)::element_type::try_from(nullptr));
+    CHECK(LaterPtr::try_from(std::make_shared<Later>(Later{7})) && !LaterPtr::try_from(std::make_shared<Later>(Later{0})));
+    CHECK(decltype(LaterList::list)::try_from(std::vector<LaterList>{}));
+    using Children = decltype(Node::children);
+    const std::vector<Node> nodes{Node{1}, Node{2, Children{std::vector{Node{3}}}}};
+    CHECK(Children::try_from(nodes) && !Children::try_from({Node{1}, Node{1}}));
+    CHECK(Children::violation({Node{1}, Node{-2}}) == "element 1: value: expected a value >= 0");
+}
+
 }  // namespace
 
 int main() {
@@ -844,6 +943,7 @@ int main() {
     test_rule_text();
     test_limits();
     test_parts();
+    test_recursive();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
