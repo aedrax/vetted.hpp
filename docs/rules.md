@@ -450,6 +450,10 @@ that one prints. Write `Text{password}` if you want that. It does convert to its
 `T`, so a function that takes a `std::string` or a `std::string_view` accepts a
 password. Do not log in such a function, or let it take the `Password` type.
 
+GoogleTest, Catch2 and doctest do not show the value when a test fails. But
+GoogleTest prints a struct with no `<<` as bytes, and so a `Password` in it too.
+Give such a struct a `<<` of its own.
+
 `Each` says which element failed, from 0:
 `element 2: value 300: expected >= 0 and <= 100`. Inside `AllOf`, `AnyOf`, `Not`
 or `Named`, the message is about the whole container.

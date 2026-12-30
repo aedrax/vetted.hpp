@@ -472,6 +472,13 @@ constexpr bool representable(N n) {
 
 }  // namespace detail
 
+namespace detail {
+
+// A template, because this header has only the declaration of std::ostream.
+void print_secret(auto& os) { os << "(secret)"; }
+
+}  // namespace detail
+
 template <typename T, RuleFor<T>... Rules>   // every Rule must satisfy RuleFor<T>
 class Validated {
     // How a function takes a T that it only reads. A number goes by value, for a
@@ -960,6 +967,10 @@ public:
     template <typename C, typename Tr>
     friend std::basic_ostream<C, Tr>& operator<<(std::basic_ostream<C, Tr>& os, const Validated& v)
         requires (hides<T>) = delete;
+
+    // GoogleTest calls this to print a value when a test fails. Without it,
+    // GoogleTest finds the conversion to T, and prints the secret.
+    friend void PrintTo(const Validated&, std::ostream* os) requires (hides<T>) { detail::print_secret(*os); }
 };
 
 // Comparisons for a T that is a class, such as std::string. A number compares

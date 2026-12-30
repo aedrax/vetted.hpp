@@ -16,6 +16,7 @@
 #include <optional>
 #include <ratio>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -706,6 +707,22 @@ void test_float_limits() {
     CHECK(Validated<std::vector<float>, Each<Between<0.0, 0.8>>>::try_from({0.0f, 0.8f}));
 }
 
+// ---------------------------------------------------------------------------
+// 15. GoogleTest does not print a secret. It calls PrintTo if it finds one.
+// ---------------------------------------------------------------------------
+
+template <typename V>
+concept has_print_to = requires(const V& v, std::ostream* os) { PrintTo(v, os); };
+static_assert(has_print_to<Password> && has_print_to<Pin> && has_print_to<Validated<std::vector<int>, Named<Secret, "x">>>);
+static_assert(!has_print_to<Quantity> && !has_print_to<Text>);   // these print with <<
+
+void test_print_to() {
+    std::ostringstream out;
+    PrintTo(Password{"hunter2hunter2"}, &out);
+    PrintTo(Pin{4711}, &out);
+    CHECK(out.str() == "(secret)(secret)");
+}
+
 }  // namespace
 
 int main() {
@@ -722,6 +739,7 @@ int main() {
     test_null();
     test_long_list();
     test_float_limits();
+    test_print_to();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
