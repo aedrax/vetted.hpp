@@ -1362,6 +1362,10 @@ template <typename V, typename N>
 concept has_remainder = requires(V& v, const N& n) { v % n == 0; };
 template <typename V, typename N>
 concept has_bits = requires(V& v, const N& n) { (v & n) == n; };
+template <typename V, typename N>
+concept has_other_bits = has_bits<V, N> && requires(V& v, const N& n) {
+    (v & ~static_cast<std::remove_cvref_t<decltype(v & n)>>(n)) == std::remove_cvref_t<decltype(v & n)>{};
+};
 template <typename C>
 concept has_size = requires(const C& c) { std::size(c); };
 template <typename C>
@@ -1410,10 +1414,25 @@ constexpr bool multiple_of(const V& v, const N& n) {
     }
 }
 
+// n in the type of a & b. The operators convert an integer to it by themselves, and
+// the compiler can warn about the sign. Any other type stays as it is.
+template <typename A, typename B, typename N>
+constexpr decltype(auto) as_bits(const N& n) {
+    if constexpr (integers<A, B>) return static_cast<decltype(+std::declval<const A&>() & +std::declval<const B&>())>(n);
+    else return (n);
+}
+
 // True if v has no bits outside mask. The cast widens mask before the ~. In
-// ~0xFFu the high bits of a uint64_t are 0, so `v & ~mask` does not see them.
-constexpr bool only_bits(const auto& v, const auto& mask) {
-    return (v & ~static_cast<decltype(v & mask)>(mask)) == 0;
+// ~0xFFu the high bits of a uint64_t are 0, so `v & ~mask` does not see them. The
+// {} is 0, also for an enum class with operators of its own.
+template <typename V, typename M>
+constexpr bool only_bits(const V& v, const M& mask) {
+    using Bits = std::remove_cvref_t<decltype(as_bits<V, M>(v) & as_bits<V, M>(mask))>;
+    return (as_bits<V, M>(v) & ~static_cast<Bits>(mask)) == Bits{};
+}
+template <typename V, typename M>
+constexpr bool all_bits(const V& v, const M& mask) {
+    return (as_bits<V, M>(v) & as_bits<V, M>(mask)) == as_bits<V, M>(mask);
 }
 
 }  // namespace detail
@@ -1534,7 +1553,7 @@ struct FitsIn {
 template <auto Mask>
 struct OnlyBits {
     static constexpr auto mask = Mask;
-    static constexpr bool passes(detail::has_bits<decltype(Mask)> auto v) { return detail::only_bits(v, Mask); }
+    static constexpr bool passes(detail::has_other_bits<decltype(Mask)> auto v) { return detail::only_bits(v, Mask); }
     static std::string requirement() { return "within bit mask " + detail::to_text(Mask); }
 };
 
@@ -1543,7 +1562,7 @@ struct OnlyBits {
 template <auto Mask>
 struct HasBits {
     static constexpr auto mask = Mask;
-    static constexpr bool passes(detail::has_bits<decltype(Mask)> auto v) { return (v & Mask) == Mask; }
+    static constexpr bool passes(detail::has_bits<decltype(Mask)> auto v) { return detail::all_bits(v, Mask); }
     static std::string requirement() { return "with bit mask " + detail::to_text(Mask) + " set"; }
 };
 
@@ -2363,7 +2382,7 @@ struct FitsInBitsVar {
 
 template <auto& Mask>
 struct OnlyBitsVar {
-    static constexpr bool passes(detail::has_bits<decltype(detail::current(Mask))> auto v) {
+    static constexpr bool passes(detail::has_other_bits<decltype(detail::current(Mask))> auto v) {
         return detail::only_bits(v, detail::current(Mask));
     }
     static std::string requirement() {
@@ -2374,8 +2393,7 @@ struct OnlyBitsVar {
 template <auto& Mask>
 struct HasBitsVar {
     static constexpr bool passes(detail::has_bits<decltype(detail::current(Mask))> auto v) {
-        const auto m = detail::current(Mask);
-        return (v & m) == m;
+        return detail::all_bits(v, detail::current(Mask));
     }
     static std::string requirement() {
         return "with bit mask " + detail::to_text(detail::current(Mask)) + " set";

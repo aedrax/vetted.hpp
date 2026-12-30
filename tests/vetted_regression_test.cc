@@ -17,6 +17,7 @@
 #include <optional>
 #include <ratio>
 #include <set>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -893,6 +894,18 @@ static_assert(!fit<std::vector<std::string>, Each<Positive>> && fit<std::vector<
 constexpr bool is_even(int n) { return n % 2 == 0; }
 static_assert(!fit<std::string, Satisfies<[](int n) { return n % 2 == 0; }, "even">>);
 static_assert(!fit<std::string, Satisfies<is_even, "even">> && fit<int, Satisfies<is_even, "even">> && fit<Validated<int, Positive>, Satisfies<is_even, "even">>);
+// Bits of an enum class with operators of its own, and of two integers that do not
+// have the same sign. (The tests build with -Wsign-conversion.)
+using std::filesystem::perms;
+using OwnerOnly = Validated<perms, OnlyBits<perms::owner_all>, HasBits<perms::owner_read>>;
+static_assert(OwnerOnly::try_from(perms::owner_read) && !OwnerOnly::try_from(perms::owner_write) && !OwnerOnly::try_from(perms::all));
+static_assert(OnlyBits<std::byte{0xF}>::passes(std::byte{3}) && !OnlyBits<std::byte{0xF}>::passes(std::byte{0x13}) && HasBits<std::byte{1}>::passes(std::byte{3}));
+enum class Switch { on = 1 };
+[[maybe_unused]] constexpr Switch operator&(Switch a, Switch b) { return static_cast<Switch>(static_cast<int>(a) & static_cast<int>(b)); }
+static_assert(fit<Switch, HasBits<Switch::on>> && !fit<Switch, OnlyBits<Switch::on>>);   // it has no ~
+static_assert(OnlyBits<7u>::passes(5) && !OnlyBits<7u>::passes(int64_t{-1}) && HasBits<4>::passes(4u) && HasBits<4u>::passes(-1));
+static_assert(!OnlyBits<0xFFu>::passes(uint64_t{1} << 40));
+
 // Utf8 reads bytes. It cut a wchar_t or an int down to one.
 static_assert(!fit<std::wstring, Utf8> && !fit<std::vector<int>, Utf8> && !fit<std::vector<double>, Utf8> && !fit<std::vector<bool>, Utf8>);
 static_assert(fit<std::string, Utf8> && fit<std::span<const std::byte>, Utf8> && fit<std::vector<signed char>, Utf8> && fit<char[4], Utf8>);
@@ -957,6 +970,7 @@ void test_recursive() {
     CHECK(!decltype(Json::map)::element_type::try_from({{"", Json{}}}) && !decltype(Json::hash_map)::element_type::try_from({{"", Json{}}}));
     CHECK(decltype(Json::optionals)::element_type::try_from({std::nullopt, Json{}}) && decltype(Json::member)::element_type::try_from({"a", Json{}}));
     CHECK(!decltype(Json::pointer)::element_type::try_from(nullptr));
+    CHECK(HasBitsVar<limit>::passes(7u) && OnlyBitsVar<limit>::passes(5u) && !OnlyBitsVar<limit>::passes(2u));   // limit is an int
     CHECK(LaterPtr::try_from(std::make_shared<Later>(Later{7})) && !LaterPtr::try_from(std::make_shared<Later>(Later{0})));
     CHECK(decltype(LaterList::list)::try_from(std::vector<LaterList>{}));
     using Children = decltype(Node::children);
