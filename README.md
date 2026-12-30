@@ -240,6 +240,7 @@ rules). A program can walk them to make a JSON Schema, CLI help or docs. See
 | `AllOf<R...>`, `AnyOf<R...>`, `Not<R>` | combine other rules | anything the rules above cannot say alone |
 | `Named<R, "text">` | `R` passes; the message says `"text"` | a readable message for a nested combinator |
 | `Secret` | always. The messages do not show the value. | passwords, tokens, keys |
+| `Tag<"name">` | always. It makes two types with the same rules different. See [Types that must not mix](#types-that-must-not-mix). | a width and a height |
 | `Satisfies<function, "text">` | the function returns true | one-off rules that do not deserve a struct |
 
 For containers, any `T` with a `size()` that you can iterate: strings,
@@ -360,6 +361,33 @@ the same, and give the message `value 250: expected <= 5`.
 Rules are matched by type, so `Between<0, 100>` and the pair `AtLeast<0>,
 AtMost<100>` are different rules. The order of rules does not affect
 conversion.
+
+## Types that must not mix
+
+A `using` line gives a name to a list of rules. Two types with the same `T` and
+the same rules are one type, so this compiles with the arguments swapped:
+
+```cpp
+using Width  = Validated<int, Positive>;
+using Height = Validated<int, Positive>;   // the same type as Width
+
+void resize(Width width, Height height);
+resize(height, width);                     // compiles
+```
+
+Add a `Tag` to each one, and it does not:
+
+```cpp
+using Width  = Validated<int, Positive, Tag<"width">>;
+using Height = Validated<int, Positive, Tag<"height">>;
+
+resize(height, width);                     // error: no conversion from Height to Width
+```
+
+A tag is a rule that always passes, so everything else works as before. Both
+types convert to a `Validated<int, Positive>`. `Height{width}` compiles, because
+it is explicit. Both still read out as an `int`, so `width == height` and
+`width + height` compile too.
 
 ## Combining types
 

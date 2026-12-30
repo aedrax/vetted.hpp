@@ -15,6 +15,7 @@
 //   2. The toolbox
 //        rules about the value   Positive, AtMost<N>, In<...>, PowerOfTwo, FitsIn<U>, ...
 //        rules from other rules  AllOf<...>, AnyOf<...>, Not<...>, Named<R, "text">, Between<Lo, Hi>, ...
+//        rules that always pass  Secret (hides the value in messages), Tag<"name"> (a type of its own)
 //        rules about containers  NonEmpty, SizeAtMost<N>, Each<R>, Sorted, Unique, ...
 //        rules about text        StartsWith<"...">, Printable, Hostname, IpAddress, Url, Uuid, ...
 //        rules against a variable AtMostVar<max>, InVar<allowed>, SizeAtMostVar<n>, ...
@@ -1245,6 +1246,21 @@ constexpr bool detail::is_secret<Named<Rule, Description>> = detail::is_secret<R
 struct Secret {
     static constexpr bool passes(const auto&) { return true; }
     static std::string requirement() { return "a secret"; }
+};
+
+// Passes always. It makes two types with the same rules different, so that a
+// width cannot go where a height is expected:
+//
+//     using Width  = Validated<int, Positive, Tag<"width">>;
+//     using Height = Validated<int, Positive, Tag<"height">>;
+//
+// Both convert to a Validated<int, Positive>. Height{width} is explicit, and
+// compiles.
+template <fixed_string Name>
+struct Tag {
+    static constexpr std::string_view name = Name.view();
+    static constexpr bool passes(const auto&) { return true; }
+    static std::string requirement() { return "tagged " + detail::quoted(Name.view()); }
 };
 
 // Named combinations, so the intent reads at the use site.

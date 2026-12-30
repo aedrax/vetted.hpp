@@ -498,6 +498,27 @@ void test_from_view() {
 #endif
 }
 
+// ---------------------------------------------------------------------------
+// 10. Two types with the same rules that must not mix
+// ---------------------------------------------------------------------------
+
+using Length = Validated<int, Positive>;
+using Width  = Length::With<Tag<"width">>;
+using Height = Length::With<Tag<"height">>;
+
+int area(Width width, Height height) { return width * height; }
+static_assert(std::is_invocable_v<decltype(area), Width, Height> && !std::is_invocable_v<decltype(area), Height, Width>);
+static_assert(!std::is_invocable_v<decltype(area), Length, Length>);
+static_assert(std::is_convertible_v<Width, Length> && std::is_constructible_v<Height, Width>);
+static_assert(std::is_same_v<Common<Width, Height>, Length> && sizeof(Width) == sizeof(int));
+static_assert(Tag<"width">::name == "width");
+
+void test_tag() {
+    CHECK(area(Width{2}, Height{3}) == 6 && Height{Width{2}} == 2);
+    CHECK(Width::violation(-1) == "value -1: expected > 0" && codes<Width>(-1) == Messages{"not_positive"});
+    CHECK(Width::parse("4") == Width{4} && Tag<"width">::requirement() == "tagged \"width\"");
+}
+
 }  // namespace
 
 int main() {
@@ -513,6 +534,7 @@ int main() {
     test_join();
     test_which_rule();
     test_from_view();
+    test_tag();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

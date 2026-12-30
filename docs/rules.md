@@ -276,6 +276,7 @@ parameter gives it as a `static constexpr` member:
 | `Contains<"...">` | `part` |
 | `OnlyChars<"...">` | `chars` |
 | `InText<"a", "b">` | `values`: a `std::array` of `std::string_view` |
+| `Tag<"text">` | `name` (a `std::string_view`) |
 | `Named<R, "text">`, `Satisfies<f, "text">` | `description` (a `std::string_view`) |
 
 The value members have the type of the template argument:
