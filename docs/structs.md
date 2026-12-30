@@ -58,6 +58,7 @@ using Slice = Validated<FileRange, WithinFile>;
 
 void read_slice(const Slice& slice) {
     int64_t end = slice->offset + slice->length;   // -> reaches the fields
+    auto& [offset, length] = slice.get();          // get() for a structured binding
 }
 ```
 

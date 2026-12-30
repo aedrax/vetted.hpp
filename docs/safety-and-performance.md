@@ -107,6 +107,22 @@ from outside, and the build tells you.
   change to the variable does not change existing values, and does not
   re-check them.
 
+## A number inside another type can lose its value first
+
+`Validated<int16_t, ...>` rejects 70000, because it sees the number before the
+conversion. The library cannot see a number that a class of the standard library
+converts:
+
+```cpp
+using Limit = Validated<std::optional<int16_t>, SmallOrNone>;   // a rule of your own
+
+Limit::try_from(70000);   // the std::optional makes 4464 of it, and the rule sees 4464
+```
+
+The same applies to a `std::pair<int16_t, int>`, and to a `std::vector<int16_t>` that
+you build from a list of `int`. Put the `Validated` inside:
+`std::optional<Quantity>`, `std::vector<Quantity>`.
+
 ## A moved-from value carries no proof
 
 A `Validated<T>` moves the way its `T` moves. The new object gets the value

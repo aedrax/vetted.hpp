@@ -282,7 +282,9 @@ Four things to know:
   force at construction", not "passes the bound now". If the second matters,
   run `try_from` on the raw value again when the variable changes.
 - **The rule reads the variable with no lock.** If another thread writes it,
-  make it a `std::atomic`.
+  make it a `std::atomic`. The message reads the variable again, after the check. So
+  if the limit changes between the two, the message has the new limit:
+  `value 5: expected <= 10`.
 - **A rule bound to a mutable variable does not run at compile time**, because
   the answer is not known at compile time. `constexpr InStockQuantity x{1};`
   fails the build. The other rules on the same type still run at compile
@@ -456,6 +458,11 @@ A type with `Secret` does not convert by itself to a type without it, because
 that one prints. Write `Text{password}` if you want that. It does convert to its
 `T`, so a function that takes a `std::string` or a `std::string_view` accepts a
 password. Do not log in such a function, or let it take the `Password` type.
+
+`Secret` is only about messages. It does not wipe the memory of the value, and `==`
+does not take the same time for each value. If you need these, use a `T` that wipes
+its memory, and compare with the function of your crypto library, such as
+`CRYPTO_memcmp` in OpenSSL.
 
 GoogleTest, Catch2 and doctest do not show the value when a test fails. But
 GoogleTest prints a struct with no `<<` as bytes, and so a `Password` in it too.
