@@ -40,6 +40,9 @@ next version.
   now ambiguous. Pass `name.get()`.
 - A null `const char*` fails for every class that takes one, before the rules run. If
   null has a meaning for your class, make the object first: `try_from(Label(text))`.
+- If you have an `operator+` of your own for a validated `std::string`, the header now has
+  one too, and the call can be ambiguous or take that one. It returns a `std::string`.
+  Remove yours, or give it another name.
 - A `char` in a message prints as a character: `value 'x'` was `value 120`.
 - `violations` gives a message for each element that fails the rule `Each`, up to 10.
   It gave only the first one.

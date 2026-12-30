@@ -234,11 +234,10 @@ std::string describe_value(const T& v);
 
 namespace detail {
 
-// Also true for a struct that inherits from a Validated.
-template <typename T, RuleFor<T>... Rules>
-void takes_any_validated(const Validated<T, Rules...>&);
 template <typename V>
-constexpr bool is_validated = requires(const V& v) { detail::takes_any_validated(v); };
+constexpr bool is_validated = false;
+template <typename T, RuleFor<T>... Rules>
+constexpr bool is_validated<Validated<T, Rules...>> = true;
 template <typename T, RuleFor<T>... Rules>
 struct held<Validated<T, Rules...>> {
     using type = T;
@@ -354,11 +353,23 @@ constexpr bool is_secret = std::is_same_v<Rule, Secret>;
 template <template <typename...> typename Combinator, typename... Rules>
 constexpr bool is_secret<Combinator<Rules...>> = (is_secret<Rules> || ...);
 
-// True for a Validated type with the rule Secret, and for a struct that inherits from one.
+// True for a Validated type with the rule Secret, for one whose T is such a type, and for
+// a struct that inherits from one of these. Not if the struct has a second Validated base
+// or if the base is private: C++ then does not convert it to the base.
+template <typename V>
+struct finds_secret;
 template <typename T, RuleFor<T>... Rules>
-std::bool_constant<(is_secret<Rules> || ...)> secret_in(const Validated<T, Rules...>&);
+std::disjunction<std::bool_constant<(is_secret<Rules> || ...)>, finds_secret<T>> secret_in(const Validated<T, Rules...>&);
 template <typename V>
 constexpr bool has_secret = requires(const V& v) { requires decltype(detail::secret_in(v))::value; };
+template <typename V>
+struct finds_secret : std::bool_constant<has_secret<V>> {};
+
+// True for a value whose rules decide if a message can show it. Not for a struct that
+// inherits from a Validated with no secret: it converts as C++ says, and it can have a
+// conversion of its own.
+template <typename V>
+constexpr bool has_own_rules = is_validated<V> || has_secret<V>;
 
 // A value as text, for the error messages. Floating point uses std::format
 // when the library has it: 1e9 prints as "1e+09" and 0.1 as "0.1", not as
@@ -579,13 +590,29 @@ concept holds_related = is_validated<U> && std::convertible_to<const typename U:
 template <typename U, typename T>
 concept other_value =
     !reads_as_number<U, T> && !wrong_input<U, T> && !requires(const U& u) { detail::takes_validated<T>(u); } &&
-    (std::convertible_to<const U&, T> ? is_validated<U>
+    (std::convertible_to<const U&, T> ? has_own_rules<U>
                                       : holds_related<U, T> ||
                                             (text<T> && text<U> && std::constructible_from<T, std::string_view>));
 
-// A Validated that holds text: a std::string, a std::string_view, a const char*.
+// A Validated that holds text: a std::string, a std::string_view, a const char*. And a
+// secret struct that converts to one of the last two.
 template <typename U>
-concept validated_text = is_validated<U> && requires(const U& u) { requires std::is_convertible_v<decltype(u.get()), std::string_view>; };
+concept validated_text =
+    has_own_rules<U> && (std::convertible_to<const U&, std::string_view> || std::convertible_to<const U&, const char*> ||
+                         requires(const U& u) { requires std::is_convertible_v<decltype(u.get()), std::string_view>; });
+// The same text as `parse` gets.
+template <validated_text U>
+constexpr auto text_in(const U& u) {
+    if constexpr (std::convertible_to<const U&, std::string_view>) {
+        const std::string_view text = u;
+        return text;
+    } else if constexpr (std::convertible_to<const U&, const char*>) {
+        const char* text = u;
+        return text;
+    } else {
+        return u.get();
+    }
+}
 
 // A std::string. A std::string_view of it has the same text, so it passes the
 // same rules.
@@ -718,7 +745,7 @@ class Validated {
     // Makes a T of a detail::other_value.
     template <typename U>
     static constexpr T copied(const U& u) {
-        if constexpr (std::is_arithmetic_v<T>) return static_cast<T>(u.get());   // a double for a float: no warning
+        if constexpr (std::is_arithmetic_v<T> && detail::is_validated<U>) return static_cast<T>(u.get());   // a double for a float: no warning
         else if constexpr (std::convertible_to<const U&, T>) return u;
         else if constexpr (detail::holds_related<U, T>) return u.get();
         else return T(std::string_view(u));
@@ -936,7 +963,7 @@ public:
         requires detail::parsable<T>
     {
         T v{};
-        return unreadable<hides<U>>(text.get(), v);
+        return unreadable<hides<U>>(detail::text_in(text), v);
     }
 
     // The reason for a failure, with no exception. Runs the rules in order
@@ -1055,7 +1082,7 @@ public:
     [[nodiscard]] static constexpr std::expected<Validated, std::string> parse_check(const U& text)
         requires detail::parsable<T>
     {
-        return parsed<hides<U>>(text.get());
+        return parsed<hides<U>>(detail::text_in(text));
     }
 #endif
 
@@ -1213,9 +1240,13 @@ constexpr bool compares_with_a_value<std::expected<U, E>> = true;
 // std::optional, that is T alone. With more, `optional == validated` compiles
 // and compares the wrong things. Not a struct that inherits from a Validated: it
 // compares as the Validated, and two ways to compare are ambiguous.
+template <typename T, RuleFor<T>... Rules>
+void takes_any_validated(const Validated<T, Rules...>&);
+template <typename U>
+concept inherits_validated = requires(const U& u) { detail::takes_any_validated(u); };   // also true for a Validated
 template <typename U, typename T>
 concept other_operand =
-    !requires(const U& u) { detail::takes_any_validated(u); } && (std::same_as<U, T> || (!compares_with_a_value<U> && !compares_with_a_value<T>));
+    !inherits_validated<U> && (std::same_as<U, T> || (!compares_with_a_value<U> && !compares_with_a_value<T>));
 
 // Puts two values in order as std::pair does: with <=> if they have it, and
 // with < if they do not. Many classes from before C++20 have only <.
@@ -1275,14 +1306,14 @@ constexpr bool joins<Validated<T, Rules...>> = !has_secret<Validated<T, Rules...
 }  // namespace detail
 
 template <typename T, typename... A, typename U>
-    requires (detail::joins<Validated<T, A...>> && !detail::is_validated<std::remove_cvref_t<U>> &&
+    requires (detail::joins<Validated<T, A...>> && !detail::inherits_validated<std::remove_cvref_t<U>> &&
               requires(const T& v, U&& u) { v + std::forward<U>(u); })
 constexpr auto operator+(const Validated<T, A...>& a, U&& b) {
     return a.get() + std::forward<U>(b);
 }
 
 template <typename T, typename... A, typename U>
-    requires (detail::joins<Validated<T, A...>> && !detail::is_validated<std::remove_cvref_t<U>> &&
+    requires (detail::joins<Validated<T, A...>> && !detail::inherits_validated<std::remove_cvref_t<U>> &&
               requires(const T& v, U&& u) { std::forward<U>(u) + v; })
 constexpr auto operator+(U&& a, const Validated<T, A...>& b) {
     return std::forward<U>(a) + b.get();

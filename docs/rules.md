@@ -465,8 +465,9 @@ not show the value, and neither do the messages of a type that a value of it
 converts to. `<<` and `std::format` do not compile for it. `get()` gives the
 value. It hides the value and not the rules, so put a rule that holds a secret
 in `Named`: `Named<InVar<api_keys>, "a known key">`. A limit, a text or a list whose own
-type has `Secret` prints as `(secret)`. All this applies to a struct that inherits from
-such a type too.
+type has `Secret` prints as `(secret)`. All this applies to a type whose `T` is such a
+type too, and to a struct that inherits from one. The base must be public, and the only
+`Validated` base of the struct.
 
 A type with `Secret` does not convert by itself to a type without it, because
 that one prints. Write `Text{password}` if you want that. It does convert to its

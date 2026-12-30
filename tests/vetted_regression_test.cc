@@ -415,6 +415,49 @@ inline const Password first_password{"hunter2hunter2"};
 struct SecretName : Validated<std::string, NonEmpty, Secret> { using Validated::Validated; };
 struct SecretCode : Validated<int, Secret> { using Validated::Validated; };
 struct PlainName : Validated<std::string, NonEmpty> { using Validated::Validated; };
+// Such a struct can have a conversion or a get() of its own.
+struct Cents : Validated<int, NonNegative> {
+    using Validated::Validated;
+    constexpr operator double() const { return get() / 100.0; }
+};
+struct SecretCents : Validated<int, Secret> {
+    using Validated::Validated;
+    constexpr operator double() const { return get() / 100.0; }
+};
+struct Decimal : Validated<std::string, OnlyChars<"0123456789.">> {
+    using Validated::Validated;
+    operator double() const { return std::stod(get()); }
+};
+struct Digit : Validated<int, Positive> {
+    using Validated::Validated;
+    using Validated::get;
+    constexpr int get(int base) const { return get() % base; }
+};
+template <typename... Rules>
+struct Numbered : Validated<std::string, Rules...> {   // "#12"
+    using Validated<std::string, Rules...>::Validated;
+    operator std::string_view() const { return std::string_view(this->get()).substr(1); }
+};
+struct ExplicitCents : Validated<int, Secret> {
+    using Validated::Validated;
+    constexpr explicit operator double() const { return get() / 100.0; }   // not for a conversion to a Validated
+};
+struct Token : Validated<std::string, Secret> {
+    using Validated::Validated;
+    std::string get(std::size_t size) const { return Validated::get().substr(0, size); }   // hides the other get()
+};
+struct PinWithText : Validated<int, Secret> {
+    std::string text;
+    explicit PinWithText(int n) : Validated(n), text("#" + std::to_string(n)) {}
+    operator std::string_view() const { return text; }
+};
+struct SecretPointer : Validated<const char*, Secret> { using Validated::Validated; };
+struct PinWithPointer : Validated<int, Secret> {
+    using Validated::Validated;
+    operator const char*() const { return get() == 7 ? "7" : "hunter2"; }
+};
+using AdminPassword = Validated<SecretName, StartsWith<"adm">>;   // the secret is in its T
+struct AdminName : AdminPassword { using AdminPassword::AdminPassword; };
 using Pin      = Validated<int, Secret, Between<0, 999999>>;
 
 void test_safe_messages() {
@@ -486,6 +529,23 @@ void test_safe_messages() {
     CHECK(Small::violation(SecretCode{1234}) == "value: expected <= 10" && Small::parse_violation(SecretName{"1234"}) == "value: expected <= 10");
     CHECK(Small::violation(SecretCode{5}) == std::nullopt && ShortView::try_from(SecretName{"abc"}) == std::string_view("abc"));
     CHECK(vetted::describe_value(SecretName{"hunter2"}) == "value" && detail::to_text(SecretCode{1234}) == "(secret)");
+    using Euros = Validated<double, AtMost<20>>;
+    CHECK(Euros{Cents{1234}} == 12.34 && Euros::try_from(Cents{1234}) == 12.34 && Euros::violation(Cents{2500}) == Euros::violation(25.0));
+    CHECK(Euros{SecretCents{1234}} == 12.34 && Euros::violation(SecretCents{2500}) == "value: expected <= 20");
+    CHECK(Euros::try_from(Decimal{"12.5"}) == 12.5 && !Euros::try_from(Decimal{"25"}));
+    CHECK(vetted::describe_value(Digit{7}) == "value 7" && Euros{Digit{7}} == 7.0 && Digit{17}.get(10) == 7);
+    CHECK(Small::parse(Numbered<>{"#7"}) == 7 && Small::parse_violation(Numbered<>{"#7"}) == std::nullopt);
+    CHECK(Small::parse(Numbered<Secret>{"#7"}) == 7 && Small::parse_violation(Numbered<Secret>{"#7"}) == std::nullopt);
+    CHECK(Small::parse_violation(Numbered<Secret>{"#77"}) == "value: expected <= 10");
+    CHECK(Euros::violation(ExplicitCents{1234}) == "value: expected <= 20" && Euros{ExplicitCents{12}} == 12.0);
+    CHECK(Small::parse_violation(Token{"hunter2"}) == "value: expected a whole number" && Small::parse(Token{"7"}) == 7);
+    CHECK(Small::parse_violation(PinWithText{31337}) == "value: expected a whole number");
+    CHECK(Small::parse_violation(PinWithPointer{8}) == "value: expected a whole number" && Small::parse_violation(PinWithPointer{7}) == std::nullopt);
+    CHECK(Small::parse_violation(SecretPointer{"hunter2"}) == "value: expected a whole number" && Small::parse_violation(SecretPointer{"7"}) == std::nullopt);
+    CHECK(PlainName{"green "} + PlainName{"tea"} == "green tea");
+    const AdminPassword admin{SecretName{"admin-hunter2"}};
+    CHECK(ShortView::violation(admin) == "value: expected of size <= 3" && Small::parse_violation(admin) == "value: expected a whole number");
+    CHECK(ShortView::violation(AdminName{SecretName{"admin-hunter2"}}) == "value: expected of size <= 3");
     CHECK(vetted::describe_value(PlainName{"tea"}) == "value \"tea\"" && ShortView::violation(PlainName{"green tea"}) == "value \"green tea\": expected of size <= 3");
     CHECK(Validated<int, Named<AllOf<Secret, Positive>, "a key">>::violation(-7) == "value: expected a key");
     CHECK(vetted::describe_value(Pin{1234}) == "value");
@@ -850,7 +910,7 @@ void test_validated_numbers() {
 template <typename V>
 concept has_print_to = requires(const V& v, std::ostream* os) { PrintTo(v, os); };
 static_assert(has_print_to<Password> && has_print_to<Pin> && has_print_to<Validated<std::vector<int>, Named<Secret, "x">>>);
-static_assert(has_print_to<SecretName> && has_print_to<SecretCode> && has_print_to<Validated<SecretName>>);
+static_assert(has_print_to<SecretName> && has_print_to<SecretCode> && has_print_to<AdminPassword> && has_print_to<AdminName>);
 static_assert(!has_print_to<Quantity> && !has_print_to<Text> && !has_print_to<PlainName>);   // these print with <<
 template <typename V>
 void PrintTo(const V&, std::ostream* os) { *os << "from GoogleTest"; }   // it has a function like this one
