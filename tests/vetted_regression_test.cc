@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <forward_list>
 #include <functional>
 #include <limits>
 #include <map>
@@ -947,7 +948,9 @@ static_assert(!fit<int64_t, SmallInt> && !fit<unsigned, SmallInt> && !fit<double
 static_assert(!fit<int64_t, Satisfies<is_even, "even">> && !fit<double, Satisfies<[](const int& n) noexcept { return n % 2 == 0; }, "even">>);
 static_assert(!fit<std::vector<double>, Each<SmallInt>> && !fit<std::vector<Validated<double>>, Each<SmallInt>> && fit<std::vector<Validated<int>>, Each<SmallInt>>);
 static_assert(fit<int, Satisfies<is_small, "< 100">> && fit<float, Satisfies<is_small, "< 100">> && !fit<int64_t, Satisfies<is_small, "< 100">>);
-static_assert(fit<int64_t, Satisfies<[](auto n) { return n % 2 == 0; }, "even">>);
+static_assert(fit<int64_t, Satisfies<[](auto n) { return n % 2 == 0; }, "even">> && !fit<Validated<std::string>, Satisfies<is_even, "even">>);
+enum LargeId : int64_t {};
+static_assert(!fit<LargeId, SmallInt> && fit<Weekday, SmallInt>);
 // A struct that inherits from a Validated compares with no warning about two ways.
 struct Email : Validated<std::string, NonEmpty> { using Validated::Validated; };
 static_assert(std::totally_ordered<Email> && std::totally_ordered_with<Email, std::string>);
@@ -976,6 +979,7 @@ struct SignedList {
 };
 static_assert(Validated<SignedList, SizeAtLeast<2>, SizeAtMost<3>, SizeIs<3>>::try_from(SignedList{3}));
 static_assert(NonEmpty::passes(SignedList{1}) && !NonEmpty::passes(SignedList{0}));   // it has no empty()
+static_assert(fit<std::forward_list<int>, NonEmpty> && !fit<std::forward_list<int>, SizeIs<1>>);   // it has no size()
 static_assert(!SizeAtLeast<2>::passes(SignedList{1}) && !SizeAtMost<3>::passes(SignedList{4}) && !SizeIs<3>::passes(SignedList{2}));
 
 // Utf8 reads bytes. It cut a wchar_t or an int down to one.
@@ -1032,10 +1036,20 @@ struct Json {
     std::shared_ptr<Validated<std::map<std::string, Json>, NonEmpty, Each<HasKey>>> map;
     std::shared_ptr<Validated<std::unordered_map<std::string, Json>, Each<Named<HasKey, "a key">>>> hash_map;
     std::shared_ptr<Validated<std::vector<std::optional<Json>>, Each<Satisfies<any_value, "any">>, Sorted>> optionals;
+    std::shared_ptr<Validated<std::vector<std::array<Json, 2>>, Each<SizeIs<2>>>> arrays;
+    std::shared_ptr<Validated<std::span<const Json>, Each<LessThan<5>>>> view;
     std::shared_ptr<Validated<std::shared_ptr<Member>, NotNull>> pointer;
     std::shared_ptr<Validated<Member, Satisfies<any_value, "any">>> member;
     friend auto operator<=>(const Json& a, const Json& b) { return a.list <=> b.list; }
     friend bool operator==(const Json& a, const Json& b) { return a.list == b.list; }
+    friend bool operator<(const Json& a, int n) { return (a.list == nullptr ? 0 : 5) < n; }
+};
+// A template with no definition yet.
+template <typename T> struct LaterBox;
+struct Boxes { std::shared_ptr<Validated<std::vector<LaterBox<int>>, Each<LessThan<5>>>> list; };
+template <typename T> struct LaterBox {
+    T value;
+    friend bool operator<(const LaterBox& box, int n) { return box.value < n; }
 };
 
 void test_recursive() {
@@ -1045,6 +1059,14 @@ void test_recursive() {
     CHECK(!decltype(Json::map)::element_type::try_from({{"", Json{}}}) && !decltype(Json::hash_map)::element_type::try_from({{"", Json{}}}));
     CHECK(decltype(Json::optionals)::element_type::try_from({std::nullopt, Json{}}) && decltype(Json::member)::element_type::try_from({"a", Json{}}));
     CHECK(!decltype(Json::pointer)::element_type::try_from(nullptr));
+    CHECK(decltype(Json::arrays)::element_type::try_from({std::array<Json, 2>{}}));
+    std::vector<Json> two(2);
+    CHECK(decltype(Json::view)::element_type::try_from(two));
+    two[1].list = std::make_shared<List>(std::vector<Json::Member>{});
+    CHECK(!decltype(Json::view)::element_type::try_from(two));
+    CHECK(decltype(Boxes::list)::element_type::try_from({LaterBox<int>{4}}) && !decltype(Boxes::list)::element_type::try_from({LaterBox<int>{5}}));
+    using Queue = Validated<std::forward_list<int>, NonEmpty>;
+    CHECK(Queue::try_from({1}) && !Queue::try_from({}));
     CHECK(in_order(Email{"a"}, Email{"b"}) && !in_order(Email{"b"}, Email{"a"}));
     CHECK(HasBitsVar<limit>::passes(7u) && OnlyBitsVar<limit>::passes(5u) && !OnlyBitsVar<limit>::passes(2u));   // limit is an int
     CHECK(TwoOrMore::try_from(Later{2}) && !TwoOrMore::try_from(Later{1}));

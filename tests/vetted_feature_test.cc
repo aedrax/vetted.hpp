@@ -608,7 +608,11 @@ void test_limit_with_no_number() {
     using OrderDay = Validated<std::chrono::sys_days, AtLeastVar<launch>>;
     using OrderDate = Validated<std::chrono::year_month_day, AtLeastVar<launch_date>>;
     for (const auto& reason : {OrderDay::violation(std::chrono::sys_days{}), OrderDate::violation(std::chrono::sys_days{})}) {
-        CHECK(reason == "value 1970-01-01: expected >= 2024-10-04" || reason == "value: expected >= (no text)");   // GCC 12 has no std::format
+#if defined(__cpp_lib_format)
+        CHECK(reason == "value 1970-01-01: expected >= 2024-10-04");
+#else
+        CHECK(reason == "value: expected >= (no text)");
+#endif
     }
 }
 
