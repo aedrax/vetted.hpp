@@ -29,10 +29,11 @@ struct AtMost {
 
 `v` and `Max` can have different types. With the built-in operators,
 `-1 >= sizeof(Header)` is true, because -1 converts to a large unsigned
-number. The rules in the toolbox compare integers by value, with
-`detail::at_least`, `at_most`, `less_than`, `greater_than` and `equal`. Use
-them, or `std::cmp_less` and its family, in a rule of your own that takes a
-parameter.
+number. And `0.8f <= 0.8` is false, because the nearest `float` to 0.8 is a little
+more. The rules in the toolbox compare integers by value, and round a
+floating-point bound to the type of `v`. They use `detail::at_least`, `at_most`,
+`less_than`, `greater_than` and `equal`. Use those in a rule of your own that
+takes a parameter.
 
 ## Chaining rules
 

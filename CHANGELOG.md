@@ -46,6 +46,9 @@ next version.
 - A type whose `T` is `bool` does not take a pointer. C++ converts each pointer that
   is not null to `true`, and so the text `"false"` too. Compare the text first:
   `std::string_view(text) == "true"`.
+- A `float` compares with a `double` limit as a `float`. So `AtMost<0.8>` accepts
+  `0.8f`, and `In<0.1>` accepts `0.1f`. In the same way, `GreaterThan<0.8>` and
+  `NotIn<0.1>` now reject them.
 - Every type is in an inline namespace with the version: `vetted::v0_7_0`. Your
   code still writes `vetted::`. But a forward declaration of a type in
   `namespace vetted` no longer works, so include the header. A function that takes
@@ -85,6 +88,10 @@ next version.
 - Two versions of the header in one program no longer mix. Before, a program with
   a library that had its own copy could run the rules of the wrong version, and
   nothing warned.
+- A `float` can have the value of its limit: `Validated<float, AtMost<0.8>>` accepts
+  0.8. Before, it said `value 0.8: expected <= 0.8`, because the limit is a `double`,
+  and `0.8f` is a little more. The header also gives no warning now if one of the
+  value and the limit is a whole number: `Validated<float, AtMost<1000>>`.
 - A null `const char*` fails. Before, `Port::parse(std::getenv("PORT"))` stopped
   the program if the variable was not set, and `try_from` of a string type threw.
 - A message escapes the Unicode line separators and the characters that change the

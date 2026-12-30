@@ -1112,35 +1112,63 @@ namespace detail {
 // unsigned: -1 >= sizeof(int) is true. So integers compare by value here, as
 // std::cmp_less does. The unary plus makes an int of a char or a bool, which
 // std::cmp_less does not take, and reads the number in a Validated<int> or an
-// unscoped enum. Everything else uses the operator as it is.
+// unscoped enum.
+//
+// The parameter 0.8 is a double, and a float cannot hold it: 0.8f is a little
+// more. So AtMost<0.8> would reject 0.8f. Two floating-point numbers compare
+// after `b` is rounded to the type of `a`. Everything else compares as the
+// operator does.
 template <typename A, typename B>
 concept integers = requires(const A& a, const B& b) {
     requires std::integral<decltype(+a)> && std::integral<decltype(+b)>;
 };
+template <typename A, typename B>
+concept floats = std::is_arithmetic_v<A> && std::is_arithmetic_v<B> && (std::floating_point<A> || std::floating_point<B>);
+
+// A number in the type that the operators use for one of its type and an Other.
+// The cast says that this is on purpose, so the compiler does not warn.
+template <typename Other, typename N>
+constexpr std::common_type_t<Other, N> wide(N n) { return static_cast<std::common_type_t<Other, N>>(n); }
+
+// The same for b, rounded to an A first if both have a floating-point type. A
+// bound that is too large for A stays as it is. That cast is undefined behavior.
+template <typename A, typename B>
+constexpr std::common_type_t<A, B> rounded(B b) {
+    if constexpr (std::floating_point<A> && std::floating_point<B>) {
+        constexpr auto most = wide<B>((std::numeric_limits<A>::max)());
+        if (wide<A>(b) >= -most && wide<A>(b) <= most) return wide<B>(static_cast<A>(b));
+    }
+    return wide<A>(b);
+}
 
 template <typename A, typename B>
 constexpr bool equal(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_equal(+a, +b);
+    else if constexpr (floats<A, B>) return wide<B>(a) == rounded<A>(b);
     else return a == b;
 }
 template <typename A, typename B>
 constexpr bool less_than(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_less(+a, +b);
+    else if constexpr (floats<A, B>) return wide<B>(a) < rounded<A>(b);
     else return a < b;
 }
 template <typename A, typename B>
 constexpr bool greater_than(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_greater(+a, +b);
+    else if constexpr (floats<A, B>) return wide<B>(a) > rounded<A>(b);
     else return a > b;
 }
 template <typename A, typename B>
 constexpr bool at_most(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_less_equal(+a, +b);
+    else if constexpr (floats<A, B>) return wide<B>(a) <= rounded<A>(b);
     else return a <= b;
 }
 template <typename A, typename B>
 constexpr bool at_least(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_greater_equal(+a, +b);
+    else if constexpr (floats<A, B>) return wide<B>(a) >= rounded<A>(b);
     else return a >= b;
 }
 

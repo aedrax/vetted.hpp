@@ -664,6 +664,48 @@ static_assert(takes<Accepted, std::true_type> && takes<Accepted, std::vector<boo
 static_assert(takes<Accepted, Validated<bool>> && takes<Accepted, Validated<int, Positive>>);
 static_assert(Accepted::try_from(1) && !Accepted::try_from(2) && !Accepted::try_from(0.5) && !Accepted::try_from(false));
 
+// ---------------------------------------------------------------------------
+// 14. A float compares with a double limit as a float
+// ---------------------------------------------------------------------------
+
+// True if a float with the value of the limit gets the right answer from each
+// rule. The nearest float can be below the limit (0.7) or above it (0.8).
+template <double Limit>
+constexpr bool float_limit() {
+    constexpr float at = static_cast<float>(Limit);
+    constexpr float step = 1e-3f;
+    return AtMost<Limit>::passes(at) && AtLeast<Limit>::passes(at) && In<Limit, 5.0>::passes(at) &&
+           !LessThan<Limit>::passes(at) && !GreaterThan<Limit>::passes(at) && !NotIn<Limit, 5.0>::passes(at) &&
+           !AtMost<Limit>::passes(at + step) && !AtLeast<Limit>::passes(at - step) && !In<Limit>::passes(at + step) &&
+           LessThan<Limit>::passes(at - step) && GreaterThan<Limit>::passes(at + step);
+}
+template <int... N>
+constexpr bool float_limits(std::integer_sequence<int, N...>) { return (float_limit<(N - 100) / 100.0>() && ...); }
+static_assert(float_limits(std::make_integer_sequence<int, 201>{}));   // -1.00, -0.99, ... 1.00
+
+// A limit that a float cannot hold, or that is wider than the value.
+constexpr float huge = std::numeric_limits<float>::max(), inf = std::numeric_limits<float>::infinity();
+static_assert(AtMost<1e300>::passes(huge) && !AtMost<1e300>::passes(inf) && AtLeast<-1e300>::passes(-huge));
+static_assert(!AtLeast<1e300>::passes(huge) && !AtMost<-1e300>::passes(-huge) && !In<1e300>::passes(inf));
+static_assert(AtMost<std::numeric_limits<double>::infinity()>::passes(inf));
+static_assert(!AtMost<0.8>::passes(0.80000001) && !AtLeast<0.8>::passes(0.79999999));   // a double as before
+static_assert(AtMost<0.8f>::passes(0.8) && !In<0.8f>::passes(0.8) && AtMost<0.8L>::passes(0.8));
+static_assert(Validated<float, AtMost<1000>, In<1, 2>>::try_from(1) && Validated<int, AtMost<2.5f>>::try_from(2));   // no warning
+static_assert(AtMost<2>::passes(2.0f) && !AtMost<2>::passes(2.5f) && AtMost<2.5>::passes(2) && !AtMost<2.5>::passes(3));
+
+double max_volume = 0.8;
+std::vector<double> gain_steps{0.1, 0.25};
+
+void test_float_limits() {
+    using Volume = Validated<float, Finite, Between<0.0, 0.8>>;
+    CHECK(Volume::try_from(0.8f) && !Volume::try_from(0.9f) && Volume{0.8f}.get() == 0.8f);
+    CHECK(Volume::violation(0.81f).value().starts_with("value 0.81"));
+    CHECK(!AtMost<0.8>::passes(std::numeric_limits<float>::quiet_NaN()));   // GCC 11 cannot do this at compile time
+    CHECK(Validated<float, AtMostVar<max_volume>>::try_from(0.8f) && !Validated<float, GreaterThanVar<max_volume>>::try_from(0.8f));
+    CHECK(Validated<float, InVar<gain_steps>>::try_from(0.1f) && !Validated<float, InVar<gain_steps>>::try_from(0.2f));
+    CHECK(Validated<std::vector<float>, Each<Between<0.0, 0.8>>>::try_from({0.0f, 0.8f}));
+}
+
 }  // namespace
 
 int main() {
@@ -679,6 +721,7 @@ int main() {
     test_secret_stays();
     test_null();
     test_long_list();
+    test_float_limits();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
