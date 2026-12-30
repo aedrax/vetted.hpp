@@ -450,15 +450,22 @@ concept wrong_input =
      !reads_as_number<U, T> && !requires(const U& u) { takes_validated<T>(u); }) ||
     (any_text<T> && (std::is_null_pointer_v<U> || (number<U> && !std::convertible_to<const U&, T>)));
 
+// A Validated whose value converts to T: a std::shared_ptr<Account> for a
+// std::shared_ptr<const Account>. Not a C string, because it can be null.
+template <typename U, typename T>
+concept holds_related = is_validated<U> && std::convertible_to<const typename U::value_type&, T> &&
+                        !c_string<typename U::value_type, T> && !wrong_input<typename U::value_type, T>;
+
 // What else becomes a T, and is not a T: text that converts only through a
 // std::string_view, such as a std::string_view for a std::string, and a Validated
-// with another T. That one converts by itself, but the messages must see its rule
+// with another T. That one can convert by itself, but the messages must see its rule
 // Secret. A Validated with the same T is not in this group, as for a number_holder.
 template <typename U, typename T>
 concept other_value =
     !reads_as_number<U, T> && !wrong_input<U, T> && !requires(const U& u) { takes_validated<T>(u); } &&
     (std::convertible_to<const U&, T> ? is_validated<U>
-                                      : text<T> && text<U> && std::constructible_from<T, std::string_view>);
+                                      : holds_related<U, T> ||
+                                            (text<T> && text<U> && std::constructible_from<T, std::string_view>));
 
 // A Validated that holds text: a std::string, a std::string_view, a const char*.
 template <typename U>
@@ -596,6 +603,7 @@ class Validated {
     template <typename U>
     static constexpr T copied(const U& u) {
         if constexpr (std::convertible_to<const U&, T>) return u;
+        else if constexpr (detail::holds_related<U, T>) return u.get();
         else return T(std::string_view(u));
     }
 

@@ -133,7 +133,8 @@ every rule of the target, and the rule `Secret` must not get lost:
   pointers, and for a `std::shared_ptr` or a `std::unique_ptr` (which must be
   moved). The target can have only the rules `NotNull`, `Secret` and `Tag`, because
   another rule can give another answer for the converted pointer. Drop the other
-  rules, or convert explicitly and run them again.
+  rules, or convert explicitly and run them again: `View::try_from(account)`. For a
+  `std::unique_ptr`, take it out first: `View{std::move(account).take()}`.
 
 Every other conversion is explicit, and runs all the rules of the target. That
 includes an `int16_t` to an `int`. If you write a rule for text, it must give the

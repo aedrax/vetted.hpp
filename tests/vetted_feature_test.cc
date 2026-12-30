@@ -627,7 +627,20 @@ struct IsDog {
     static constexpr bool passes(const auto* p) { return std::same_as<std::remove_cvref_t<decltype(*p)>, Dog>; }
     static std::string requirement() { return "a dog"; }
 };
+struct HasFourLegs {
+    static bool passes(const auto& p) { return p->legs == 4; }
+    static std::string requirement() { return "with four legs"; }
+};
 static_assert(converts<Owned<Dog*, IsDog>, Owned<const Animal*>> && !converts<Owned<Dog*, IsDog>, Owned<const Animal*, IsDog>>);
+
+// It needs an explicit conversion, which runs the rules.
+template <typename V, typename From>
+constexpr bool takes_other = std::is_constructible_v<V, From> && requires(const From& from) { V::try_from(from); V::violation(from); V::violations(from); };
+using SharedDog = Owned<std::shared_ptr<Dog>, HasFourLegs>;
+using SharedConstDog = Owned<std::shared_ptr<const Dog>, HasFourLegs>;
+static_assert(takes_other<SharedConstDog, SharedDog> && !converts<SharedDog, SharedConstDog> && takes_other<Owned<std::shared_ptr<Animal>>, Owned<std::shared_ptr<Dog>>>);
+static_assert(!takes_other<Owned<std::shared_ptr<Dog>>, Owned<std::shared_ptr<const Dog>>> && !takes_other<Owned<std::shared_ptr<Dog>>, Owned<std::shared_ptr<Animal>>>);
+static_assert(!takes_other<Validated<bool>, Owned<std::shared_ptr<Dog>>> && !takes_other<Validated<std::string>, Owned<const char*>>);   // it can be null
 
 // Numbers do not convert by themselves, also if every value fits.
 static_assert(!converts<Validated<int, Positive>, Validated<int16_t, Positive>> && !converts<Validated<int16_t, Positive>, Validated<int, Positive>>);
@@ -636,6 +649,10 @@ std::size_t view_size(NameView name) { return name.size(); }
 int legs(Owned<const Animal*> animal) { return animal->legs; }
 
 void test_related() {
+    const Owned<std::shared_ptr<Dog>> rex{std::make_shared<Dog>()};
+    CHECK(SharedConstDog::try_from(rex)->get() == rex.get() && SharedConstDog{rex}->legs == 4);
+    rex->legs = 3;
+    CHECK(!SharedConstDog::try_from(rex) && SharedConstDog::violation(rex) == "value: expected with four legs");
     const NameText ann{"ann"};
     CHECK(view_size(ann) == 3 && NameView{ann}.data() == ann.data());   // no copy
     CHECK(NameView::try_from(Validated<std::string, NonEmpty>{std::string(41, 'x')}) == std::nullopt);
