@@ -7,7 +7,34 @@ The versions before 0.5.0 have no git tag. For those, the date is the day
 `project()` changed to that version, and the list has the changes up to the
 next version.
 
-## Unreleased
+## 0.7.0 - 2026-12-29
+
+### Changes that can break your code
+
+- A validated container or text is a range now. If a function of yours has an
+  overload for ranges and one for any type, it takes the one for ranges.
+- It also converts to a `std::span`. If a function has an overload for a
+  `std::span`, and one for `const std::vector<int>&`, `const std::string&` or
+  `std::string_view`, the call is now ambiguous. Pass `scores.get()`.
+- The {fmt} library with `<fmt/ranges.h>` formats every range. If you made an
+  `fmt::formatter` of your own for all `Validated` types, it is now ambiguous.
+  Turn off the one for ranges:
+
+  ```cpp
+  template <typename T, vetted::RuleFor<T>... Rules>
+  struct fmt::range_format_kind<vetted::Validated<T, Rules...>, char>
+      : std::integral_constant<fmt::range_format, fmt::range_format::disabled> {};
+  ```
+- `Hostname` rejects text if its last label is a number. So it rejects every IPv4
+  address, and a wrong one such as `192.168.1.999`. For a field that can have a
+  name or an address, write `AnyOf<Hostname, IpAddress>`. `EmailAddress` rejects
+  the same after the `@`.
+- `Url` needs a host after `http:` and `https:`. `https://` alone passed before.
+- The compiler warns if you ignore the result of `try_from`, `parse`, `check`,
+  `violation` or `violations`. Such a line checks nothing.
+- Clang warns about a reference from `get()` on a temporary, if you keep the
+  reference. GCC did before.
+- A `char` in a message prints as a character: `value 'x'` was `value 120`.
 
 ### Added
 
@@ -17,8 +44,23 @@ next version.
   none of these.
 - `for_each_violation(v, visit)` calls `visit(rule)` for each rule that fails.
   Use it for error codes and translated messages.
+- `parse_violation(text)` says why `parse` fails:
+  `value "abc": expected a whole number`. In C++23, `parse_check(text)` gives the
+  value or that message.
+- A `Validated<std::string, ...>` takes a `std::string_view`, and copies the text.
+- The rule `Tag<"name">` makes two types with the same rules different, so a width
+  cannot go where a height is expected.
 - [docs/json.md](docs/json.md) shows how to read and write JSON.
+- [docs/rules.md](docs/rules.md) shows how to write a time limit, and how to print
+  a type of your own in the messages.
 - A vcpkg port and a Conan recipe, for use from a checkout.
+
+### Fixed
+
+- The example of `Satisfies` in the README had a lambda in the `using` line. In a
+  header, such a type is a different one in each `.cc` file, and a function that
+  takes it does not link. The example has a named function now. If you copied it,
+  give your lambda a name too.
 
 ## 0.6.2 - 2026-12-29
 

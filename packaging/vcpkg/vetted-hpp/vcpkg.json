@@ -1,6 +1,6 @@
 {
   "name": "vetted-hpp",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "Validate once, trust the type. Single-header C++20 refinement types.",
   "homepage": "https://github.com/aedrax/vetted.hpp",
   "license": "MIT",

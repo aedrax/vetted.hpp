@@ -76,14 +76,14 @@ nothing else has to go with it. Or add it with CMake:
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(vetted GIT_REPOSITORY https://github.com/aedrax/vetted.hpp.git GIT_TAG v0.6.2)
+FetchContent_Declare(vetted GIT_REPOSITORY https://github.com/aedrax/vetted.hpp.git GIT_TAG v0.7.0)
 FetchContent_MakeAvailable(vetted)
 
 target_link_libraries(app PRIVATE vetted::vetted)
 ```
 
 Or install it (`cmake --install build --prefix /some/where`) and use
-`find_package(vetted 0.6 REQUIRED)`. Either way the target is `vetted::vetted`,
+`find_package(vetted 0.7 REQUIRED)`. Either way the target is `vetted::vetted`,
 and it sets C++20 for you. The install includes a version file. Before 1.0,
 only the same minor version matches, because a minor release can change the API.
 

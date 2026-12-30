@@ -27,8 +27,8 @@
 
 // The version of this header. CMakeLists.txt gives the same version in project().
 #define VETTED_VERSION_MAJOR 0
-#define VETTED_VERSION_MINOR 6
-#define VETTED_VERSION_PATCH 2
+#define VETTED_VERSION_MINOR 7
+#define VETTED_VERSION_PATCH 0
 
 #include <array>
 #include <charconv>
