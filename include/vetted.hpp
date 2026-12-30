@@ -921,7 +921,7 @@ public:
     constexpr auto data() const requires (open_class && requires(const T& c) { c.data(); }) { return value_.data(); }
     constexpr bool empty() const requires (open_class && requires(const T& c) { c.empty(); }) { return value_.empty(); }
     constexpr decltype(auto) operator[](std::size_t i) const
-        requires (open_class && requires(const T& c) { c[i]; })
+        requires (open_class && requires(const T& c) { c.size(); c[i]; })   // not a std::shared_ptr
     {
         return value_[i];
     }
