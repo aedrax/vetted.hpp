@@ -17,7 +17,7 @@
 //        rules from other rules  AllOf<...>, AnyOf<...>, Not<...>, Named<R, "text">, Between<Lo, Hi>, ...
 //        rules that always pass  Secret (hides the value in messages), Tag<"name"> (a type of its own)
 //        rules about containers  NonEmpty, SizeAtMost<N>, Each<R>, Sorted, Unique, ...
-//        rules about text        StartsWith<"...">, Printable, Hostname, IpAddress, Url, Uuid, ...
+//        rules about text        StartsWith<"...">, NotBlank, Hostname, IpAddress, Url, Uuid, ...
 //        rules against a variable AtMostVar<max>, InVar<allowed>, SizeAtMostVar<n>, ...
 //        one-off rules           Satisfies<function, "text">
 //   3. Combining types          Both<A, B>, Common<A, B>, Either<A, B>
@@ -1719,6 +1719,16 @@ struct Printable {
         return true;
     }
     static std::string requirement() { return "printable ASCII"; }
+};
+
+// At least one character is not a space, a tab, or one of "\n\v\f\r". So empty
+// text fails, and so does "   ". It knows only the spaces of ASCII: a no-break
+// space (U+00A0) counts as a character.
+struct NotBlank {
+    static constexpr bool passes(std::string_view s) {
+        return s.find_first_not_of(" \t\n\v\f\r") != std::string_view::npos;
+    }
+    static std::string requirement() { return "not blank"; }
 };
 
 template <fixed_string Prefix>

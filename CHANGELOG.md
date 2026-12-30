@@ -57,6 +57,8 @@ next version.
   `value "abc": expected a whole number`. In C++23, `parse_check(text)` gives the
   value or that message.
 - A `Validated<std::string, ...>` takes a `std::string_view`, and copies the text.
+- The rule `NotBlank` rejects text that is empty or has only spaces, tabs and
+  newlines.
 - The rule `Tag<"name">` makes two types with the same rules different, so a width
   cannot go where a height is expected.
 - [docs/json.md](docs/json.md) shows how to read and write JSON.

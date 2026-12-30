@@ -270,6 +270,7 @@ exactly what each rule accepts.
 | `StartsWith<"...">`, `EndsWith<"...">`, `Contains<"...">` | the text has that prefix, suffix or part |
 | `OnlyChars<"...">` | every character is in the set |
 | `InText<"a", "b">`, `NotInText<"a", "b">` | the text is one of the strings, or none of them |
+| `NotBlank` | at least one character is not an ASCII space, tab or newline. `NonEmpty` accepts `"   "`. |
 | `Printable` | every character is `0x20..0x7E`: no control characters, nothing outside ASCII |
 | `Utf8` | well-formed UTF-8. Also takes a container of bytes. |
 | `Hostname` | dot-separated labels of letters, digits and hyphens. `localhost` passes. An IP address does not, and neither does a wrong one, such as `192.168.1.999`. |

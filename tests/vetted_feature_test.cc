@@ -558,6 +558,17 @@ void test_time_limit() {
     CHECK(Timeout::violation(6s) == "value 6000ms: expected <= 5000ms" && Timeout::violation(0s) == "value 0ms: expected > 0ms");
 }
 
+// ---------------------------------------------------------------------------
+// 12. NotBlank
+// ---------------------------------------------------------------------------
+
+static_assert(!NotBlank::passes("") && !NotBlank::passes(" ") && !NotBlank::passes(" \t\n\v\f\r"));
+static_assert(NotBlank::passes("a") && NotBlank::passes(" a ") && NotBlank::passes("\xC2\xA0") && NotBlank::passes("\b"));
+
+void test_not_blank() {
+    CHECK(Validated<std::string, NotBlank>::violation("  ") == "value \"  \": expected not blank");
+}
+
 }  // namespace
 
 int main() {
@@ -576,6 +587,7 @@ int main() {
     test_tag();
     test_own_text();
     test_time_limit();
+    test_not_blank();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
