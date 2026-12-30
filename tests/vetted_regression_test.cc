@@ -404,6 +404,21 @@ void test_safe_messages() {
 #endif
 }
 
+void test_character() {
+    using Answer = Validated<char, In<'y', 'n'>>;
+    CHECK(Answer::violation('x') == "value 'x': expected one of {'y' 'n'}");
+    // From outside, so it is escaped as text is. The other quote is not.
+    CHECK(Answer::violation('\n') == "value '\\n': expected one of {'y' 'n'}");
+    CHECK(Answer::violation('\'') == "value '\\'': expected one of {'y' 'n'}");
+    CHECK(vetted::describe_value('"') == "value '\"'" && vetted::describe_value(std::string("'")) == "value \"'\"");
+    CHECK(vetted::describe_value('\0') == "value '\\x00'" && vetted::describe_value('\xE9') == "value '\\xE9'");
+    CHECK(Validated<std::string, Each<In<'a', 'b'>>>::violation("abc") == "element 2: value 'c': expected one of {'a' 'b'}");
+    CHECK(Validated<char, Secret, AtLeast<'a'>>::violation('A') == "value: expected >= 'a'");
+    // These two are numbers.
+    CHECK(Validated<int8_t, Positive>::violation(int8_t{-65}) == "value -65: expected > 0");
+    CHECK(Validated<uint8_t, In<uint8_t{65}>>::violation(uint8_t{66}) == "value 66: expected one of {65}");
+}
+
 // ---------------------------------------------------------------------------
 // 7. A rule about a duration can say what it expected.
 // ---------------------------------------------------------------------------
@@ -502,6 +517,7 @@ int main() {
     test_moves();
     test_messages();
     test_safe_messages();
+    test_character();
     test_durations();
     test_order_without_three_way();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));

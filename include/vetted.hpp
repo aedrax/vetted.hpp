@@ -151,8 +151,8 @@ inline constexpr std::size_t shown_bytes = 100;
 // a newline must not start a new line in a log, and an escape code must not
 // reach a terminal. Control characters, quotes and backslashes are escaped,
 // and so is each byte above 0x7F if the text is not well-formed UTF-8. Text
-// that is longer than `limit` is cut, and its size follows.
-inline std::string quoted(std::string_view s, std::size_t limit = std::string_view::npos) {
+// that is longer than `limit` is cut, and its size follows. `mark` is the quote.
+inline std::string quoted(std::string_view s, std::size_t limit = std::string_view::npos, char mark = '"') {
     const auto byte = [](char c) { return static_cast<unsigned char>(c); };
     const auto continues = [&](char c) { return (byte(c) & 0xC0) == 0x80; };
     std::string_view shown = s.substr(0, limit);
@@ -163,7 +163,7 @@ inline std::string quoted(std::string_view s, std::size_t limit = std::string_vi
         if (!continues(s[end])) shown = s.substr(0, end);
     }
     const bool utf8 = is_utf8(shown.begin(), shown.end());
-    std::string out = "\"";
+    std::string out(1, mark);
     for (std::size_t i = 0; i < shown.size(); ++i) {
         const unsigned char c = byte(shown[i]);
         // U+0080..U+009F are control characters too. In UTF-8 they start with C2.
@@ -172,7 +172,7 @@ inline std::string quoted(std::string_view s, std::size_t limit = std::string_vi
         if (c == '\n') out += "\\n";
         else if (c == '\r') out += "\\r";
         else if (c == '\t') out += "\\t";
-        else if (c == '"' || c == '\\') { out += '\\'; out += shown[i]; }
+        else if (shown[i] == mark || c == '\\') { out += '\\'; out += shown[i]; }
         else if (c < 0x20 || c == 0x7F || (c > 0x7F && (!utf8 || c1 || after_c1))) {
             constexpr std::string_view hex = "0123456789ABCDEF";
             out += "\\x";
@@ -182,7 +182,7 @@ inline std::string quoted(std::string_view s, std::size_t limit = std::string_vi
             out += shown[i];
         }
     }
-    out += '"';
+    out += mark;
     if (shown.size() < s.size()) out += "... (" + std::to_string(s.size()) + " bytes)";
     return out;
 }
@@ -227,10 +227,11 @@ constexpr bool is_secret<Combinator<Rules...>> = (is_secret<Rules> || ...);
 // A value as text, for the error messages. Floating point uses std::format
 // when the library has it: 1e9 prints as "1e+09" and 0.1 as "0.1", not as
 // "1000000000.000000" and "0.100000". Other numbers use std::to_string.
-// Integers print the same either way, and std::to_string also accepts a char,
-// a bool, or a type that converts to a number (a Validated<int>, for example).
-// An enum class prints as its number, because C++20 cannot read the name of
-// an enumerator. Text prints in quotes, and a null pointer as "null". A
+// Integers print the same either way, and std::to_string also accepts a bool, or
+// a type that converts to a number (a Validated<int>, for example). A char prints
+// as a character: 'x'. An int8_t and a uint8_t are other types, and print as
+// numbers. An enum class prints as its number, because C++20 cannot read the name
+// of an enumerator. Text prints in quotes, and a null pointer as "null". A
 // duration prints as its count and its unit: "1500ms".
 template <typename V>
 std::string to_text(const V& v) {
@@ -241,6 +242,8 @@ std::string to_text(const V& v) {
 #endif
     if constexpr (std::is_null_pointer_v<V>) {
         return "null";
+    } else if constexpr (std::is_same_v<V, char>) {
+        return quoted({&v, 1}, 1, '\'');
     } else if constexpr (text<V>) {
         return quoted(std::string_view(v));
     } else if constexpr (std::is_convertible_v<const V&, const char*>) {
