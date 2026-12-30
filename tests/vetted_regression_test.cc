@@ -374,6 +374,8 @@ std::string shown(const std::string& text) {
 }
 
 using Password = Validated<std::string, Secret, SizeAtLeast<8>>;
+inline const std::vector<Password> known_passwords{Password{"hunter2hunter2"}, Password{"hunter22"}};
+inline const Password first_password{"hunter2hunter2"};
 using Pin      = Validated<int, Secret, Between<0, 999999>>;
 
 void test_safe_messages() {
@@ -431,6 +433,9 @@ void test_safe_messages() {
     CHECK(Pin::violation(int64_t{1} << 40) == "value: expected representable in a signed 32-bit integer");
     // Inside a combinator.
     CHECK(Either<Password, Long>::violation("hunter2")->starts_with("value: "));
+    // Also not in the text of a rule.
+    CHECK(InVar<known_passwords>::requirement() == "one of {(secret) (secret)}");
+    CHECK(AtLeastVar<first_password>::requirement() == ">= (secret)");
     CHECK(Validated<int, Named<AllOf<Secret, Positive>, "a key">>::violation(-7) == "value: expected a key");
     CHECK(vetted::describe_value(Pin{1234}) == "value");
 #if defined(__cpp_lib_expected)

@@ -307,7 +307,8 @@ constexpr bool is_secret<Combinator<Rules...>> = (is_secret<Rules> || ...);
 // when the library has it: 1e9 prints as "1e+09" and 0.1 as "0.1", not as
 // "1000000000.000000" and "0.100000". Other numbers use std::to_string.
 // Integers print the same either way, and std::to_string also accepts a bool, or
-// a type that converts to a number. A Validated prints as its T. A char prints
+// a type that converts to a number. A Validated prints as its T, or as "(secret)" if
+// it has the rule Secret. A char prints
 // as a character: 'x'. An int8_t and a uint8_t are other types, and print as
 // numbers. An enum class prints as its number, because C++20 cannot read the name
 // of an enumerator. Text prints in quotes, and a null pointer as "null". A
@@ -320,7 +321,9 @@ std::string to_text(const V& v) {
         return std::format("{}", v);
     }
 #endif
-    if constexpr (is_validated<V>) {
+    if constexpr (is_secret<V>) {
+        return "(secret)";
+    } else if constexpr (is_validated<V>) {
         return to_text(v.get());
     } else if constexpr (std::is_null_pointer_v<V>) {
         return "null";
@@ -1774,7 +1777,7 @@ constexpr bool detail::is_secret<Named<Rule, Description>> = detail::is_secret<R
 // and std::format do not compile for it, and get() gives the value. A conversion
 // to a type without this rule is explicit. A function that takes a std::string
 // still accepts it. It hides the value and not the rules, so put a rule that
-// holds a secret, such as an InVar over a list of tokens, in Named.
+// holds a secret, such as an InVar over a list of std::string tokens, in Named.
 struct Secret {
     static constexpr bool passes(const auto&) { return true; }
     static std::string requirement() { return "a secret"; }
