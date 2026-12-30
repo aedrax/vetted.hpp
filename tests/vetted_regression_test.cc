@@ -412,6 +412,9 @@ std::string shown(const std::string& text) {
 using Password = Validated<std::string, Secret, SizeAtLeast<8>>;
 inline const std::vector<Password> known_passwords{Password{"hunter2hunter2"}, Password{"hunter22"}};
 inline const Password first_password{"hunter2hunter2"};
+struct SecretName : Validated<std::string, NonEmpty, Secret> { using Validated::Validated; };
+struct SecretCode : Validated<int, Secret> { using Validated::Validated; };
+struct PlainName : Validated<std::string, NonEmpty> { using Validated::Validated; };
 using Pin      = Validated<int, Secret, Between<0, 999999>>;
 
 void test_safe_messages() {
@@ -472,6 +475,18 @@ void test_safe_messages() {
     // Also not in the text of a rule.
     CHECK(InVar<known_passwords>::requirement() == "one of {(secret) (secret)}");
     CHECK(AtLeastVar<first_password>::requirement() == ">= (secret)");
+    CHECK(StartsWithVar<first_password>::requirement() == "starting with (secret)" && EndsWithVar<first_password>::requirement() == "ending with (secret)");
+    CHECK(ContainsVar<first_password>::requirement() == "containing (secret)" && OnlyCharsVar<first_password>::requirement() == "only characters from (secret)");
+    CHECK(StartsWithVar<first_password>::passes("hunter2hunter2!") && !StartsWithVar<first_password>::passes("x"));
+    // And not from a struct that inherits from a type with Secret.
+    using ShortView = Validated<std::string_view, SizeAtMost<3>>;
+    CHECK(ShortView::violation(SecretName{"hunter2"}) == "value: expected of size <= 3");
+    CHECK(thrown([] { return ShortView{SecretName{"hunter2"}}; }) == "value: expected of size <= 3");
+    CHECK((Validated<std::vector<SecretName>, Each<StartsWith<"x">>>::violation({SecretName{"hunter2"}}) == "element 0: value: expected starting with \"x\""));
+    CHECK(Small::violation(SecretCode{1234}) == "value: expected <= 10" && Small::parse_violation(SecretName{"1234"}) == "value: expected <= 10");
+    CHECK(Small::violation(SecretCode{5}) == std::nullopt && ShortView::try_from(SecretName{"abc"}) == std::string_view("abc"));
+    CHECK(vetted::describe_value(SecretName{"hunter2"}) == "value" && detail::to_text(SecretCode{1234}) == "(secret)");
+    CHECK(vetted::describe_value(PlainName{"tea"}) == "value \"tea\"" && ShortView::violation(PlainName{"green tea"}) == "value \"green tea\": expected of size <= 3");
     CHECK(Validated<int, Named<AllOf<Secret, Positive>, "a key">>::violation(-7) == "value: expected a key");
     CHECK(vetted::describe_value(Pin{1234}) == "value");
 #if defined(__cpp_lib_expected)
@@ -835,13 +850,17 @@ void test_validated_numbers() {
 template <typename V>
 concept has_print_to = requires(const V& v, std::ostream* os) { PrintTo(v, os); };
 static_assert(has_print_to<Password> && has_print_to<Pin> && has_print_to<Validated<std::vector<int>, Named<Secret, "x">>>);
-static_assert(!has_print_to<Quantity> && !has_print_to<Text>);   // these print with <<
+static_assert(has_print_to<SecretName> && has_print_to<SecretCode> && has_print_to<Validated<SecretName>>);
+static_assert(!has_print_to<Quantity> && !has_print_to<Text> && !has_print_to<PlainName>);   // these print with <<
+template <typename V>
+void PrintTo(const V&, std::ostream* os) { *os << "from GoogleTest"; }   // it has a function like this one
 
 void test_print_to() {
     std::ostringstream out;
     PrintTo(Password{"hunter2hunter2"}, &out);
     PrintTo(Pin{4711}, &out);
-    CHECK(out.str() == "(secret)(secret)");
+    PrintTo(SecretName{"hunter2"}, &out);
+    CHECK(out.str() == "(secret)(secret)(secret)");
 }
 
 // ---------------------------------------------------------------------------

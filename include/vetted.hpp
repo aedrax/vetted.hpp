@@ -230,10 +230,11 @@ std::string describe_value(const T& v);
 
 namespace detail {
 
-template <typename V>
-constexpr bool is_validated = false;
+// Also true for a struct that inherits from a Validated.
 template <typename T, RuleFor<T>... Rules>
-constexpr bool is_validated<Validated<T, Rules...>> = true;
+void takes_any_validated(const Validated<T, Rules...>&);
+template <typename V>
+constexpr bool is_validated = requires(const V& v) { takes_any_validated(v); };
 template <typename T, RuleFor<T>... Rules>
 struct held<Validated<T, Rules...>> {
     using type = T;
@@ -343,12 +344,17 @@ template <typename V>
 concept date = false;
 #endif
 
-// True for Secret, for a combinator that has it, and for a Validated type
-// that has it.
+// True for Secret, and for a combinator that has it.
 template <typename Rule>
 constexpr bool is_secret = std::is_same_v<Rule, Secret>;
 template <template <typename...> typename Combinator, typename... Rules>
 constexpr bool is_secret<Combinator<Rules...>> = (is_secret<Rules> || ...);
+
+// True for a Validated type with the rule Secret, and for a struct that inherits from one.
+template <typename T, RuleFor<T>... Rules>
+std::bool_constant<(is_secret<Rules> || ...)> secret_in(const Validated<T, Rules...>&);
+template <typename V>
+constexpr bool has_secret = requires(const V& v) { requires decltype(secret_in(v))::value; };
 
 // A value as text, for the error messages. Floating point uses std::format
 // when the library has it: 1e9 prints as "1e+09" and 0.1 as "0.1", not as
@@ -368,7 +374,7 @@ std::string to_text(const V& v) {
         return std::format("{}", v);
     }
 #endif
-    if constexpr (is_secret<V>) {
+    if constexpr (has_secret<V>) {
         return "(secret)";
     } else if constexpr (is_validated<V>) {
         return to_text(v.get());
@@ -407,7 +413,7 @@ std::string to_text(const V& v) {
 // function describe_value in its namespace. The messages use that one.
 template <typename T>
 std::string describe_value(const T& v) {
-    if constexpr (detail::is_secret<T>) {
+    if constexpr (detail::has_secret<T>) {
         return "value";
     } else if constexpr (detail::is_validated<T>) {
         return describe_value(v.get());
@@ -463,8 +469,6 @@ concept number = !std::is_class_v<N> && requires(N n) { n * 1; };
 template <typename T, RuleFor<T>... Rules>
 void takes_validated(const Validated<T, Rules...>&);
 
-template <typename T, RuleFor<T>... Rules>
-constexpr bool is_secret<Validated<T, Rules...>> = (is_secret<Rules> || ...);
 
 
 // A number type that std::from_chars can read. Not char or bool, because the
@@ -645,7 +649,7 @@ class Validated {
     // True if the messages must not show the value: this type has the rule
     // Secret, or the value comes from a type that has it.
     template <typename From>
-    static constexpr bool hides = (detail::is_secret<Rules> || ...) || detail::is_secret<From>;
+    static constexpr bool hides = (detail::is_secret<Rules> || ...) || detail::has_secret<From>;
 
     // The rule for a number of another type or a C string, before it becomes a T.
     template <typename U>
@@ -658,7 +662,7 @@ class Validated {
     // not lose the rule Secret.
     template <typename From, typename... Proven>
     static constexpr bool proves =
-        (one_of<Rules, Proven...> && ...) && (hides<T> || !detail::is_secret<Validated<From, Proven...>>);
+        (one_of<Rules, Proven...> && ...) && (hides<T> || !detail::has_secret<Validated<From, Proven...>>);
 
     // True if it also has the same T, or both are pointers. Then it converts by itself.
     template <typename From, typename... Proven>
@@ -1177,6 +1181,11 @@ public:
     friend void PrintTo(const Validated&, std::ostream* os) requires (hides<T>) { detail::print_secret(*os); }
 };
 
+// The same for a struct that inherits from a type with the rule Secret.
+template <typename V>
+    requires detail::has_secret<V>
+void PrintTo(const V&, std::ostream* os) { detail::print_secret(*os); }
+
 // Comparisons for a T that is a class, such as std::string. A number compares
 // through its conversion to T. The operators of std::string are templates, and
 // templates do not see through a conversion. So these compare the values: a
@@ -1200,8 +1209,6 @@ constexpr bool compares_with_a_value<std::expected<U, E>> = true;
 // std::optional, that is T alone. With more, `optional == validated` compiles
 // and compares the wrong things. Not a struct that inherits from a Validated: it
 // compares as the Validated, and two ways to compare are ambiguous.
-template <typename T, RuleFor<T>... Rules>
-void takes_any_validated(const Validated<T, Rules...>&);
 template <typename U, typename T>
 concept other_operand =
     !requires(const U& u) { takes_any_validated(u); } && (std::same_as<U, T> || (!compares_with_a_value<U> && !compares_with_a_value<T>));
@@ -1259,7 +1266,7 @@ namespace detail {
 template <typename V>
 constexpr bool joins = false;
 template <text T, RuleFor<T>... Rules>
-constexpr bool joins<Validated<T, Rules...>> = !is_secret<Validated<T, Rules...>>;
+constexpr bool joins<Validated<T, Rules...>> = !has_secret<Validated<T, Rules...>>;
 
 }  // namespace detail
 
@@ -2547,18 +2554,29 @@ struct SizeAtMostVar {
 template <auto& Lo, auto& Hi>
 using SizeBetweenVar = AllOf<SizeAtLeastVar<Lo>, SizeAtMostVar<Hi>>;
 
+namespace detail {
+
+// The text of a variable in a message.
+template <typename V>
+std::string quoted_variable(const V& v) {
+    if constexpr (has_secret<V>) return "(secret)";
+    else return quoted(std::string_view(v));
+}
+
+}  // namespace detail
+
 // Text. The variable is anything that converts to std::string_view, for
 // example a std::string.
 template <auto& Prefix>
 struct StartsWithVar {
     static constexpr bool passes(std::string_view s) { return s.starts_with(std::string_view(Prefix)); }
-    static std::string requirement() { return "starting with " + detail::quoted(std::string_view(Prefix)); }
+    static std::string requirement() { return "starting with " + detail::quoted_variable(Prefix); }
 };
 
 template <auto& Suffix>
 struct EndsWithVar {
     static constexpr bool passes(std::string_view s) { return s.ends_with(std::string_view(Suffix)); }
-    static std::string requirement() { return "ending with " + detail::quoted(std::string_view(Suffix)); }
+    static std::string requirement() { return "ending with " + detail::quoted_variable(Suffix); }
 };
 
 template <auto& Part>
@@ -2566,7 +2584,7 @@ struct ContainsVar {
     static constexpr bool passes(std::string_view s) {
         return s.find(std::string_view(Part)) != std::string_view::npos;
     }
-    static std::string requirement() { return "containing " + detail::quoted(std::string_view(Part)); }
+    static std::string requirement() { return "containing " + detail::quoted_variable(Part); }
 };
 
 template <auto& Allowed>
@@ -2574,7 +2592,7 @@ struct OnlyCharsVar {
     static constexpr bool passes(std::string_view s) {
         return s.find_first_not_of(std::string_view(Allowed)) == std::string_view::npos;
     }
-    static std::string requirement() { return "only characters from " + detail::quoted(std::string_view(Allowed)); }
+    static std::string requirement() { return "only characters from " + detail::quoted_variable(Allowed); }
 };
 
 // ---------------------------------------------------------------------------
@@ -2737,7 +2755,7 @@ struct std::hash<vetted::Validated<T, Rules...>> {
 #if defined(__cpp_lib_format)
 template <typename T, vetted::RuleFor<T>... Rules, typename Char>
     requires (std::semiregular<std::formatter<T, Char>> &&
-              !vetted::detail::is_secret<vetted::Validated<T, Rules...>>)
+              !vetted::detail::has_secret<vetted::Validated<T, Rules...>>)
 struct std::formatter<vetted::Validated<T, Rules...>, Char> : std::formatter<T, Char> {
     template <typename Context>
     auto format(const vetted::Validated<T, Rules...>& v, Context& context) const {
