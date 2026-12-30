@@ -855,6 +855,11 @@ static_assert(!has_print_to<Quantity> && !has_print_to<Text> && !has_print_to<Pl
 template <typename V>
 void PrintTo(const V&, std::ostream* os) { *os << "from GoogleTest"; }   // it has a function like this one
 
+// GCC said that the header has a variable that is not used, for a type with no rules.
+void test_no_rules() {
+    CHECK(Validated<uint16_t>::violations(70000).size() == 1 && Validated<uint16_t>::violations(7).empty());
+}
+
 void test_print_to() {
     std::ostringstream out;
     PrintTo(Password{"hunter2hunter2"}, &out);
@@ -1185,6 +1190,7 @@ int main() {
     test_long_list();
     test_float_limits();
     test_print_to();
+    test_no_rules();
     test_rule_text();
     test_limits();
     test_parts();

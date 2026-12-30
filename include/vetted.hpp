@@ -758,7 +758,7 @@ class Validated {
     // Stops if NotNull fails, because the rules after it read through the pointer.
     template <typename... Proven>
     static constexpr void visit_failures(const T& v, auto&& visit) {
-        const auto stops = [&]<typename Rule>(std::type_identity<Rule> type) {
+        [[maybe_unused]] const auto stops = [&]<typename Rule>(std::type_identity<Rule> type) {
             if (one_of<Rule, Proven...> || Rule::passes(v)) return false;
             visit(type);
             return std::is_same_v<Rule, NotNull>;
