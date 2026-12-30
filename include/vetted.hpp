@@ -272,7 +272,8 @@ std::string to_text(const V& v) {
 // The error message prints the value when it is a number, an enum or a
 // duration, and quotes it when it is text (std::string, std::string_view).
 // Otherwise it says only "value" (structs, see Slice in examples/domain.hpp,
-// pointers, and a type with the rule Secret).
+// pointers, and a type with the rule Secret). For a type of your own, write a
+// function describe_value in its namespace. The messages use that one.
 template <typename T>
 std::string describe_value(const T& v) {
     if constexpr (detail::is_secret<T>) {

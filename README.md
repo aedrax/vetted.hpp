@@ -455,7 +455,7 @@ cmake -S . -B build -DDEMO_COMPILE_ERROR=ON && cmake --build build
 | `include/vetted.hpp` | The whole library. Everything is in `namespace vetted`. |
 | `examples/domain.hpp` | The example's types: `Quantity`, `ChunkSize`, `ShippingDays`, ... one line each, plus structs of them |
 | `examples/main.cc` | The call chain before and after, the parsing boundary, and the demo |
-| `tests/` | The tests: messages, readable rules, text, pointers and parsing, the version, past bugs, and a build with `-fno-exceptions` |
+| `tests/` | The tests: messages, readable rules, text, pointers and parsing, the version, past bugs, a program of two files, and a build with `-fno-exceptions` |
 | `docs/` | Rules in depth, a schema from the rules, validated types in structs, JSON, the safety and performance notes, and how to make a release |
 | `packaging/`, `conanfile.py` | The vcpkg port and the Conan recipe |
 | `CHANGELOG.md` | The changes in each release |

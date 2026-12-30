@@ -195,6 +195,28 @@ IPv4 address too.
 For a `const char*`, put `NotNull` first, so the text rules never read
 through a null pointer.
 
+## Time limits
+
+A `std::chrono` duration cannot be a template argument, so `AtMost<5s>` does not
+compile. Neither does `Positive`, which compares with the number 0. Put each limit
+in a variable, and use the `Var` rules of the next section. If the variable is
+`inline constexpr`, the rule still runs at compile time:
+
+```cpp
+using namespace std::chrono_literals;
+inline constexpr std::chrono::milliseconds no_wait  = 0ms;
+inline constexpr std::chrono::milliseconds max_wait = 5s;
+
+using Timeout = Validated<std::chrono::milliseconds, GreaterThanVar<no_wait>, AtMostVar<max_wait>>;
+
+constexpr Timeout connect_timeout{2s};              // the compiler checks it
+auto reason = Timeout::violation(6s);               // "value 6000ms: expected <= 5000ms"
+std::this_thread::sleep_for(connect_timeout.get());
+```
+
+The functions and operators of `std::chrono` are templates, and templates do not
+see through a conversion. So give them `get()`.
+
 ## Rules against a variable
 
 The rules above take their bound as a constant. Each rule with a parameter
@@ -352,8 +374,31 @@ is text (`std::string`, `std::string_view`). A `char` prints as a character, `'x
 and an `int8_t` or `uint8_t` as a number. An `enum class` prints as its
 number, because C++20 cannot read the name of an enumerator. A `std::chrono`
 duration prints with its unit: `value 6000ms: expected <= 5s`. For a struct, a
-container or a pointer, the message says only "value". Change `describe_value`
-if you want a different format.
+container or a pointer, the message says only "value".
+
+To print a type of your own, write a function `describe_value` for it, in the
+namespace of the type. The message starts with the text that it returns:
+
+```cpp
+namespace shop {
+
+struct Size { int width, height; };
+
+inline std::string describe_value(const Size& size) {
+    return "size " + std::to_string(size.width) + "x" + std::to_string(size.height);
+}
+
+}  // namespace shop
+
+constexpr bool is_wide(const shop::Size& size) { return size.width > size.height; }
+using Banner = Validated<shop::Size, Satisfies<is_wide, "wider than high">>;
+
+auto reason = Banner::violation(shop::Size{20, 30});   // "size 20x30: expected wider than high"
+```
+
+It works for an `enum class` too. In another namespace the library does not find
+it, and gives no error. The library does not escape the text, so do not return
+text from outside as it is. A type with the rule `Secret` does not call it.
 
 Text can come from an attacker, so a message escapes control characters,
 quotes and backslashes: a newline prints as `\n`, and an escape code as

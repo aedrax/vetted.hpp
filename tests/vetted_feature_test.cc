@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <concepts>
 #include <cstdint>
 #include <cstdio>
@@ -36,6 +37,18 @@ template class vetted::Validated<std::string, vetted::NonEmpty>;
 template class vetted::Validated<std::string, vetted::Secret>;
 template class vetted::Validated<std::string_view, vetted::NonEmpty>;
 template class vetted::Validated<std::vector<int>, vetted::NonEmpty>;
+
+// Types with a text of their own for the messages.
+namespace shop {
+
+struct Size { int width, height; };
+inline std::string describe_value(const Size& size) {
+    return "size " + std::to_string(size.width) + "x" + std::to_string(size.height);
+}
+enum class Color { red, green, blue };
+inline std::string describe_value(Color color) { return color == Color::blue ? "color blue" : "color"; }
+
+}  // namespace shop
 
 namespace {
 
@@ -519,6 +532,32 @@ void test_tag() {
     CHECK(Width::parse("4") == Width{4} && Tag<"width">::requirement() == "tagged \"width\"");
 }
 
+// ---------------------------------------------------------------------------
+// 11. What docs/rules.md says about a type of your own and about time limits
+// ---------------------------------------------------------------------------
+
+constexpr bool is_wide(const shop::Size& size) { return size.width > size.height; }
+using IsWide = Satisfies<is_wide, "wider than high">;
+using Banner = Validated<shop::Size, IsWide>;
+
+void test_own_text() {
+    CHECK(Banner::violation(shop::Size{20, 30}) == "size 20x30: expected wider than high");
+    CHECK(Validated<shop::Color, In<shop::Color::red>>::violation(shop::Color::blue) == "color blue: expected one of {0}");
+    CHECK(Validated<std::vector<shop::Size>, Each<IsWide>>::violation({{3, 2}, {1, 2}}) ==
+          "element 1: size 1x2: expected wider than high");
+    CHECK(Banner::With<Secret>::violation(shop::Size{20, 30}) == "value: expected wider than high");
+}
+
+using namespace std::chrono_literals;
+constexpr std::chrono::milliseconds no_wait = 0ms, max_wait = 5s;
+using Timeout = Validated<std::chrono::milliseconds, GreaterThanVar<no_wait>, AtMostVar<max_wait>>;
+constexpr Timeout connect_timeout{2s};
+static_assert(connect_timeout == 2000ms && connect_timeout.get() + 1s == 3s && !Timeout::try_from(0s));
+
+void test_time_limit() {
+    CHECK(Timeout::violation(6s) == "value 6000ms: expected <= 5000ms" && Timeout::violation(0s) == "value 0ms: expected > 0ms");
+}
+
 }  // namespace
 
 int main() {
@@ -535,6 +574,8 @@ int main() {
     test_which_rule();
     test_from_view();
     test_tag();
+    test_own_text();
+    test_time_limit();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
