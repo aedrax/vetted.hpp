@@ -395,12 +395,23 @@ template <typename U, typename T>
 concept number_holder =
     std::is_class_v<U> && !requires(const U& u) { takes_validated<T>(u); } && reads_as_number<U, T>;
 
-// A C string, when T is a class that takes one: a std::string, a std::string_view,
-// a std::filesystem::path, and so on. It can be null: std::getenv gives that for a
+template <typename C>
+constexpr bool is_character = one_of<C, char, wchar_t, char16_t, char32_t>;
+#if defined(__cpp_char8_t)
+template <>
+inline constexpr bool is_character<char8_t> = true;
+#endif
+
+// A C string, when T is a class that takes one: a std::string, a std::wstring, a
+// std::filesystem::path, and so on. It can be null: std::getenv gives that for a
 // variable that is not set. Most of these classes then read through the pointer.
 template <typename U, typename T>
-concept c_string = std::is_class_v<T> && std::is_pointer_v<U> && std::convertible_to<U, const char*> &&
-                   std::convertible_to<const char*, T>;
+concept c_string = std::is_class_v<T> && std::is_pointer_v<U> && is_character<std::remove_cv_t<std::remove_pointer_t<U>>> &&
+                   std::convertible_to<U, T>;
+
+// Text of any character type: also a std::wstring and a std::u16string_view.
+template <typename T>
+concept any_text = text<T> || requires { typename T::traits_type; typename T::value_type; };
 
 // What becomes a T after one rule of its own, and the rule: a number must be
 // representable in T, and a C string must not be null.
@@ -417,12 +428,13 @@ struct first_rule<T, C*> {
 
 // A pointer, when T is bool. C++ makes `true` of each one that is not null, and so
 // of the text "false". A function and a Validated pointer convert in the same way.
-// And a nullptr, when T is text. A std::string takes it in C++20, and throws.
+// And a nullptr, a NULL or a 0, when T is text. A std::string takes it as a null
+// pointer, and throws. (From C++23 it does not take a nullptr.)
 template <typename U, typename T>
 concept wrong_input =
     (std::is_same_v<T, bool> && !std::is_same_v<U, T> && std::convertible_to<const U&, T> &&
      !reads_as_number<U, T> && !requires(const U& u) { takes_validated<T>(u); }) ||
-    (text<T> && std::is_null_pointer_v<U>);
+    (any_text<T> && (std::is_null_pointer_v<U> || (number<U> && !std::convertible_to<const U&, T>)));
 
 // What else becomes a T, and is not a T: text that converts only through a
 // std::string_view, such as a std::string_view for a std::string, and a Validated
@@ -701,7 +713,7 @@ public:
     constexpr explicit Validated(const U& u) : value_(checked<hides<U>>(copied(u))) {}
 
     // Not for a pointer when T is bool: the text "false" would be true. And not for
-    // a nullptr when T is text.
+    // a nullptr, NULL or 0 when T is text.
     template <detail::wrong_input<T> U> explicit Validated(const U&) = delete;
     template <detail::wrong_input<T> U> static void try_from(const U&) = delete;
     template <detail::wrong_input<T> U> static void violation(const U&) = delete;

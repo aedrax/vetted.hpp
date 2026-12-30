@@ -598,8 +598,19 @@ struct Label {
 };
 bool has_label(const Label& label) { return !label.text.empty(); }
 
-// A nullptr does not compile, as for a std::string in C++23.
-static_assert(refuses<Validated<std::string, NonEmpty>, std::nullptr_t> && refuses<Validated<std::string_view, NonEmpty>, std::nullptr_t>);
+// A nullptr does not compile, as for a std::string in C++23. A NULL or a 0 is a
+// number, and it does not compile either.
+template <typename V>
+constexpr bool refuses_null = refuses<V, std::nullptr_t> && refuses<V, decltype(NULL)> && !requires { V::try_from(0); } &&
+                              !requires { V::try_from(NULL); } && !requires { V{0}; } && !requires { V::violation(0); };
+static_assert(refuses_null<Validated<std::string, NonEmpty>> && refuses_null<Validated<std::string_view, NonEmpty>>);
+static_assert(refuses_null<Validated<std::wstring, NonEmpty>> && refuses_null<Validated<std::u16string_view, NonEmpty>>);
+struct Digits {   // text that takes a number
+    std::string text;
+    Digits(int n) : text(std::to_string(n)) {}
+    operator std::string_view() const { return text; }
+};
+static_assert(takes<Validated<Digits, NonEmpty>, int>);
 static_assert(takes<Validated<std::shared_ptr<int>, Secret>, std::nullptr_t> && takes<Validated<const char*, NotNull>, const char*>);
 
 void test_null() {
@@ -611,6 +622,13 @@ void test_null() {
     test_null_text<Folder, const char*>();
     test_null_text<Folder, char*>();
     test_null_text<Validated<Label, Satisfies<has_label, "a label">>, const char*>();
+    test_null_text<Validated<std::wstring, NonEmpty>, const wchar_t*>();
+#if defined(__cpp_char8_t)
+    test_null_text<Validated<std::u8string_view, Utf8>, const char8_t*>();
+#endif
+    test_null_text<Validated<std::u16string, NonEmpty>, char16_t*>();
+    test_null_text<Validated<std::u32string_view, NonEmpty>, const char32_t*>();
+    CHECK(Validated<std::wstring, SizeAtMost<3>>::try_from(L"ann") && !Validated<std::wstring, SizeAtMost<2>>::try_from(L"ann"));
     test_null_number<Quantity>();
     test_null_number<Validated<int, Secret>>();
 

@@ -101,8 +101,9 @@ next version.
   value and the limit is a whole number: `Validated<float, AtMost<1000>>`.
 - A null `const char*` fails. Before, `Port::parse(std::getenv("PORT"))` stopped
   the program if the variable was not set, and `try_from` of a string type threw. The
-  same applies to a `std::filesystem::path`, and to a class of your own that takes a
-  `const char*`. For text, a `nullptr` in the code does not compile.
+  same applies to a `std::filesystem::path`, to a class of your own that takes a
+  `const char*`, and to wide text. For text, a `nullptr`, `NULL` or `0` in the code
+  does not compile.
 - A message escapes the Unicode line separators and the characters that change the
   text direction. Before, only control characters were escaped. It also escapes the
   text of the rules `StartsWith`, `EndsWith`, `Contains` and `OnlyChars`, and of
