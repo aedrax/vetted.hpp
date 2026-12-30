@@ -666,7 +666,7 @@ public:
         return std::nullopt;
     }
 
-    constexpr const T& get() const { return value_; }
+    constexpr const T& get() const VETTED_LIFETIMEBOUND { return value_; }
 
     // Reads back as a plain T, so arithmetic and printing work as usual.
     // Reading out is free. Only going in is guarded. A number or a pointer
@@ -685,7 +685,7 @@ public:
     }
 
     // For a T that is a struct, block->offset instead of block.get().offset.
-    constexpr const T* operator->() const requires (!not_null) { return &value_; }
+    constexpr const T* operator->() const VETTED_LIFETIMEBOUND requires (!not_null) { return &value_; }
 
     // With the rule NotNull, T is a pointer that is safe to read through. So ->
     // and * reach the object that it points to, for a smart pointer too:
