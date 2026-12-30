@@ -77,7 +77,8 @@ next version.
   newlines.
 - The rule `Tag<"name">` makes two types with the same rules different, so a width
   cannot go where a height is expected.
-- [docs/json.md](docs/json.md) shows how to read and write JSON.
+- [docs/json.md](docs/json.md) shows how to read and write JSON, also for a struct
+  with the macros of nlohmann/json.
 - [docs/rules.md](docs/rules.md) shows how to write a time limit, and how to print
   a type of your own in the messages.
 - A vcpkg port and a Conan recipe, for use from a checkout.

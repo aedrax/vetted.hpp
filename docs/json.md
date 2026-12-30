@@ -41,6 +41,7 @@ struct nlohmann::adl_serializer<vetted::Validated<T, Rules...>> {
         check_numbers<T>(j);
         return Value{j.get<T>()};
     }
+    static void from_json(const json& j, Value& value) { value = from_json(j); }   // for get_to and the macros
 
     static void to_json(json& j, const Value& value) { j = value.get(); }
 };
@@ -72,6 +73,28 @@ const nlohmann::json reply = {{"quantity", quantity}, {"tags", tags}};   // {"qu
 
 `to_json` writes the value of a type with the rule `Secret` too. JSON output is a
 decision to send the value, so remove such a field before you log the JSON.
+
+## A struct
+
+The macros of nlohmann/json work for a struct with `Validated` members:
+
+```cpp
+struct Item {
+    Quantity quantity{1};
+    Name     name{"unnamed"};
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Item, quantity, name)
+
+const auto item = body.get<Item>();   // throws if a field is missing or a rule fails
+```
+
+The macro makes an empty `Item` first. A `Validated` type has no default value, so
+give each member one that passes the rules. With this macro, that value never gets
+out of `get`. With `NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT`, a missing
+field keeps it.
+
+The first bad field throws, and the message does not name the field. For all the
+problems with their names, read each field alone, as below.
 
 ## All the problems at one time
 
