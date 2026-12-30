@@ -395,10 +395,11 @@ template <typename U, typename T>
 concept number_holder =
     std::is_class_v<U> && !requires(const U& u) { takes_validated<T>(u); } && reads_as_number<U, T>;
 
-// A C string, when T is text. It can be null: std::getenv gives that for a
-// variable that is not set.
+// A C string, when T is a class that takes one: a std::string, a std::string_view,
+// a std::filesystem::path, and so on. It can be null: std::getenv gives that for a
+// variable that is not set. Most of these classes then read through the pointer.
 template <typename U, typename T>
-concept c_string = text<T> && std::is_pointer_v<U> && std::convertible_to<U, const char*> &&
+concept c_string = std::is_class_v<T> && std::is_pointer_v<U> && std::convertible_to<U, const char*> &&
                    std::convertible_to<const char*, T>;
 
 // What becomes a T after one rule of its own, and the rule: a number must be
@@ -416,9 +417,12 @@ struct first_rule<T, C*> {
 
 // A pointer, when T is bool. C++ makes `true` of each one that is not null, and so
 // of the text "false". A function and a Validated pointer convert in the same way.
+// And a nullptr, when T is text. A std::string takes it in C++20, and throws.
 template <typename U, typename T>
-concept wrong_input = std::is_same_v<T, bool> && !std::is_same_v<U, T> && std::convertible_to<const U&, T> &&
-                      !reads_as_number<U, T> && !requires(const U& u) { takes_validated<T>(u); };
+concept wrong_input =
+    (std::is_same_v<T, bool> && !std::is_same_v<U, T> && std::convertible_to<const U&, T> &&
+     !reads_as_number<U, T> && !requires(const U& u) { takes_validated<T>(u); }) ||
+    (text<T> && std::is_null_pointer_v<U>);
 
 // What else becomes a T, and is not a T: text that converts only through a
 // std::string_view, such as a std::string_view for a std::string, and a Validated
@@ -677,8 +681,8 @@ public:
     // T cannot represent fails, and the message has the value as it came in:
     // "value 65537: expected representable in a signed 16-bit integer". Each
     // function below has these two forms too. The first one also takes a C string,
-    // when T is text. A null pointer fails: "value: expected not null". The second
-    // one reads `u` one time, because `u` can be a std::atomic.
+    // when T is a class. A null pointer fails: "value: expected not null". The
+    // second one reads `u` one time, because `u` can be a std::atomic.
     template <detail::raw_input<T> U>
     constexpr explicit Validated(U u) : value_(checked<hides<U>>(converted<hides<U>>(+u))) {}
     template <detail::number_holder<T> U>
@@ -690,7 +694,8 @@ public:
     template <detail::other_value<T> U>
     constexpr explicit Validated(const U& u) : value_(checked<hides<U>>(copied(u))) {}
 
-    // Not for a pointer when T is bool: the text "false" would be true.
+    // Not for a pointer when T is bool: the text "false" would be true. And not for
+    // a nullptr when T is text.
     template <detail::wrong_input<T> U> explicit Validated(const U&) = delete;
     template <detail::wrong_input<T> U> static void try_from(const U&) = delete;
     template <detail::wrong_input<T> U> static void check(const U&) = delete;

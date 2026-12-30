@@ -169,7 +169,9 @@ libc++ needs version 20.
 
 A null `const char*` fails like any other bad value, so
 `Port::parse(std::getenv("PORT"))` and `Name::try_from(std::getenv("USER"))` are
-safe if the variable is not set. The message is `value: expected not null`.
+safe if the variable is not set. The message is `value: expected not null`. This
+also applies when `T` is a `std::filesystem::path`, or another class that takes a
+`const char*`.
 
 ```cpp
 auto a = Quantity::parse_violation("abc");     // "value \"abc\": expected a whole number"

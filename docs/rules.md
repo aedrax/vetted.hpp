@@ -386,8 +386,8 @@ Quantity::for_each_violation(5000, [&](auto rule) { codes.push_back(code(rule));
   exception for `NotNull`.
 - **Write an overload for `FitsIn`.** If `T` cannot represent a number of another
   type, the rule is `FitsIn<T>`, and no other rule runs. This is so even though
-  `FitsIn` is not in your list. In the same way, a null `const char*` for a text
-  type gives `NotNull`.
+  `FitsIn` is not in your list. In the same way, a null `const char*` gives
+  `NotNull` if `T` is a class.
 - **The compiler builds your function for every rule in the list**, and not only
   for the ones that fail. So `rule.max` in the lambda is an error if one of the
   rules has no `max`. Use overloads, or `if constexpr (requires { rule.max; })`.

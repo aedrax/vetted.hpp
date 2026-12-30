@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <functional>
 #include <limits>
 #include <map>
@@ -52,6 +53,19 @@ std::optional<std::string> thrown(auto make) {
         return e.what();
     }
 }
+
+// True if each function of V takes a U.
+template <typename V, typename U>
+constexpr bool takes = std::is_constructible_v<V, U> && requires(U u) {
+    V::try_from(u);
+    V::violation(u);
+    V::violations(u);
+    V::for_each_violation(u, [](auto) {});
+};
+template <typename V, typename U>
+constexpr bool refuses = !std::is_constructible_v<V, U> && !requires(U u) { V::try_from(u); } &&
+                         !requires(U u) { V::violation(u); } && !requires(U u) { V::violations(u); } &&
+                         !requires(U u) { V::for_each_violation(u, [](auto) {}); } && !requires(U u) { V::check(u); };
 
 // ---------------------------------------------------------------------------
 // 1. A number that T cannot represent fails. It is not cut down to fit.
@@ -577,11 +591,26 @@ void test_null_number() {
 #endif
 }
 
+bool is_absolute(const std::filesystem::path& path) { return path.is_absolute(); }
+struct Label {
+    std::string text;
+    Label(const char* s) : text(s) {}
+};
+bool has_label(const Label& label) { return !label.text.empty(); }
+
+// A nullptr does not compile, as for a std::string in C++23.
+static_assert(refuses<Validated<std::string, NonEmpty>, std::nullptr_t> && refuses<Validated<std::string_view, NonEmpty>, std::nullptr_t>);
+static_assert(takes<Validated<std::shared_ptr<int>, Secret>, std::nullptr_t> && takes<Validated<const char*, NotNull>, const char*>);
+
 void test_null() {
     test_null_text<Validated<std::string, NonEmpty>, const char*>();
     test_null_text<Validated<std::string, NonEmpty>, char*>();
     test_null_text<Validated<std::string_view, Printable>, const char*>();
     test_null_text<Validated<std::string, Secret>, char*>();
+    using Folder = Validated<std::filesystem::path, Satisfies<is_absolute, "an absolute path">>;
+    test_null_text<Folder, const char*>();
+    test_null_text<Folder, char*>();
+    test_null_text<Validated<Label, Satisfies<has_label, "a label">>, const char*>();
     test_null_number<Quantity>();
     test_null_number<Validated<int, Secret>>();
 
@@ -592,6 +621,9 @@ void test_null() {
     static_assert(Quantity::parse("250") && !Quantity::parse(""));
 #endif
     char buffer[] = "ann";
+    CHECK(Folder::violation(buffer) == "value: expected an absolute path" && !Folder::try_from("ann"));
+    const std::string root = std::filesystem::current_path().root_path().string();
+    CHECK(Folder::try_from(root.c_str()).value().get() == std::filesystem::path(root));
     CHECK(Validated<std::string, NonEmpty>::try_from(buffer) == "ann");
     CHECK(Validated<std::string, NonEmpty, SizeAtMost<2>>::violations("ann") == std::vector<std::string>{"value \"ann\": expected of size <= 2"});
 }
@@ -643,19 +675,6 @@ void test_long_list() {
 
 constexpr bool is_true(bool b) { return b; }
 using Accepted = Validated<bool, Satisfies<is_true, "accepted">>;
-
-// True if each function of V takes a U.
-template <typename V, typename U>
-constexpr bool takes = std::is_constructible_v<V, U> && requires(U u) {
-    V::try_from(u);
-    V::violation(u);
-    V::violations(u);
-    V::for_each_violation(u, [](auto) {});
-};
-template <typename V, typename U>
-constexpr bool refuses = !std::is_constructible_v<V, U> && !requires(U u) { V::try_from(u); } &&
-                         !requires(U u) { V::violation(u); } && !requires(U u) { V::violations(u); } &&
-                         !requires(U u) { V::for_each_violation(u, [](auto) {}); } && !requires(U u) { V::check(u); };
 
 static_assert(refuses<Accepted, const char*> && refuses<Accepted, char*> && refuses<Accepted, const char (&)[6]>);
 static_assert(refuses<Accepted, int*> && refuses<Accepted, bool (*)(bool)> && refuses<Accepted, int Accepted::*>);
