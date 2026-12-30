@@ -574,6 +574,10 @@ Yes. A `Validated<std::string, ...>` converts to `const std::string&` and to
 `std::string_view`, with no copy. If a function has an overload for each one,
 the call is ambiguous. Pass `name.get()`.
 
+A `std::filesystem::path` takes text through a template, and a template does not
+see a conversion. So write `directory / name.get()`. A `std::ifstream` takes `name`
+as it is.
+
 ### Can two versions be in one program?
 
 Yes, from 0.7.0. A library that you use can have its own copy of `vetted.hpp`, and
