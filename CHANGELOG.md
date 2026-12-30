@@ -138,6 +138,8 @@ next version.
   the mask is signed.
 - The size rules give no sign warning for a container with a signed `size()`, such as
   the ones of Qt.
+- An explicit conversion from a `Validated<double, ...>` to a `Validated<float, ...>`
+  gives no warning.
 - `Utf8` does not compile for a `std::wstring` or a list of `int`. Before, it cut each
   element down to one byte. It does compile for a `const char*` now.
 - The message of a rule compiles if its limit is a date or a class of your own. Before,

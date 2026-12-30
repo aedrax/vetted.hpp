@@ -659,7 +659,8 @@ class Validated {
     // Makes a T of a detail::other_value.
     template <typename U>
     static constexpr T copied(const U& u) {
-        if constexpr (std::convertible_to<const U&, T>) return u;
+        if constexpr (std::is_arithmetic_v<T>) return static_cast<T>(u.get());   // a double for a float: no warning
+        else if constexpr (std::convertible_to<const U&, T>) return u;
         else if constexpr (detail::holds_related<U, T>) return u.get();
         else return T(std::string_view(u));
     }

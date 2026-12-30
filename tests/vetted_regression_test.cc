@@ -915,6 +915,10 @@ static_assert(!fit<int64_t, Satisfies<is_even, "even">> && !fit<double, Satisfie
 static_assert(!fit<std::vector<double>, Each<SmallInt>> && !fit<std::vector<Validated<double>>, Each<SmallInt>> && fit<std::vector<Validated<int>>, Each<SmallInt>>);
 static_assert(fit<int, Satisfies<is_small, "< 100">> && fit<float, Satisfies<is_small, "< 100">> && !fit<int64_t, Satisfies<is_small, "< 100">>);
 static_assert(fit<int64_t, Satisfies<[](auto n) { return n % 2 == 0; }, "even">>);
+// An explicit conversion to a smaller floating-point type gives no warning.
+// (The tests build with -Wconversion.) The rules see the result.
+static_assert(Validated<float, Finite>{Validated<double, Finite>{0.5}} == 0.5f && Validated<double, Positive>{Validated<long, Positive>{3}} == 3.0);
+static_assert(!Validated<float, NonZero>::try_from(Validated<double, NonZero>{1e-60}));
 // Bits of an enum class with operators of its own, and of two integers that do not
 // have the same sign. (The tests build with -Wsign-conversion.)
 using std::filesystem::perms;
