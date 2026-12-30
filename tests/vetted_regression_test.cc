@@ -474,6 +474,25 @@ void test_order_without_three_way() {
     static_assert(std::same_as<decltype(Validated<std::string, NonEmpty>{"a"} <=> "b"), std::strong_ordering>);
 }
 
+// ---------------------------------------------------------------------------
+// 9. A wrong IPv4 address is not a hostname, and a web URL has a host
+// ---------------------------------------------------------------------------
+
+template <typename Rule>
+constexpr bool all_pass(auto... texts) { return (Rule::passes(texts) && ...); }
+template <typename Rule>
+constexpr bool all_fail(auto... texts) { return (!Rule::passes(texts) && ...); }
+
+using HostOrIp = AnyOf<Hostname, IpAddress>;
+static_assert(all_fail<HostOrIp>("192.168.1.999", "256.256.256.256", "1.2.3", "127.1", "12345", "0x7F.1", "a.0x", "a.0X1f"));
+static_assert(all_pass<HostOrIp>("192.168.1.99", "::1", "localhost", "3com.com", "1.2.3.4.example.org", "10gbe", "a.0xyz", "0x1.a"));
+static_assert(all_fail<Hostname>("192.168.1.99"));   // an address is not a name
+static_assert(all_fail<EmailAddress>("a@1.2.3.4", "a@b.1") && all_pass<EmailAddress>("a@b.co", "a@1.2.3.4.co"));
+
+static_assert(all_fail<Url>("https://", "http:///x", "https://:80", "https://user@", "https://user@:80/", "HTTPS://?q", "http:x", "https:/x/y"));
+static_assert(all_pass<Url>("https://a", "http://a:80/x?y#z", "HTTP://user:pw@[::1]:80", "https://a/@", "https://a?x=//"));
+static_assert(all_pass<Url>("file:///x", "mailto:a@b.c", "urn:x", "httpx:x", "ftp://", "shttp:x"));   // other schemes
+
 }  // namespace
 
 int main() {

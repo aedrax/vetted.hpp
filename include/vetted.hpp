@@ -1314,13 +1314,24 @@ constexpr bool is_label(std::string_view s) {
     return true;
 }
 
+// A number, as an old notation for an IPv4 address has it: 10, 0x7F or 0x.
+constexpr bool is_number_label(std::string_view s) {
+    const bool hex = s.starts_with("0x") || s.starts_with("0X");
+    for (char c : s.substr(hex ? 2 : 0)) {
+        if (hex ? !is_hex(c) : !is_digit(c)) return false;
+    }
+    return true;
+}
+
 // Labels separated by dots, at most 253 characters in all. "localhost" passes.
+// The last label is not a number, because browsers and many systems read such
+// text as an IPv4 address. So "192.168.1.999", "127.1" and "0x7F.1" fail.
 constexpr bool is_hostname(std::string_view s) {
     if (s.empty() || s.size() > 253) return false;
     while (true) {
         const std::size_t dot = s.find('.');
         if (!is_label(s.substr(0, dot))) return false;
-        if (dot == std::string_view::npos) return true;
+        if (dot == std::string_view::npos) return !is_number_label(s);
         s.remove_prefix(dot + 1);
     }
 }
@@ -1411,10 +1422,33 @@ constexpr bool is_email(std::string_view s) {
     return domain.find('.') != std::string_view::npos && is_hostname(domain);
 }
 
+// True for "http" and "https", in any case. The scheme has only letters, digits,
+// "+", "-" and ".", and `| 0x20` changes only the letters of those.
+constexpr bool is_http(std::string_view scheme) {
+    constexpr std::string_view https = "https";
+    if (scheme.size() != 4 && scheme.size() != 5) return false;
+    for (std::size_t i = 0; i < scheme.size(); ++i) {
+        if ((scheme[i] | 0x20) != https[i]) return false;
+    }
+    return true;
+}
+
+// "//" and then a host, after an optional "user@" and before an optional port.
+constexpr bool has_host(std::string_view s) {
+    if (!s.starts_with("//")) return false;
+    s.remove_prefix(2);
+    s = s.substr(0, s.find_first_of("/?#"));
+    const std::size_t at = s.rfind('@');
+    if (at != std::string_view::npos) s.remove_prefix(at + 1);
+    return !s.empty() && s[0] != ':';
+}
+
 // scheme ":" then at least one more character, with no whitespace or control
 // characters anywhere. The scheme is a letter followed by letters, digits,
 // "+", "-" or "." (RFC 3986). "https://example.org/fw" and "mailto:a@b.c"
-// pass. "example.org/fw" fails, because it has no scheme.
+// pass. "example.org/fw" fails, because it has no scheme. With the scheme http
+// or https there must be a host (RFC 9110), so "https://" fails. The host can be
+// any text.
 constexpr bool is_url(std::string_view s) {
     if (s.empty() || !is_alpha(s[0])) return false;
     std::size_t i = 1;
@@ -1424,7 +1458,7 @@ constexpr bool is_url(std::string_view s) {
         const auto c = static_cast<unsigned char>(ch);
         if (c <= ' ' || c >= 0x7f) return false;
     }
-    return true;
+    return !is_http(s.substr(0, i)) || has_host(s.substr(i + 1));
 }
 
 // Six pairs of hex digits, all separated by ':' or all by '-'.

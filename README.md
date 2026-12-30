@@ -259,10 +259,10 @@ exactly what each rule accepts.
 | `InText<"a", "b">`, `NotInText<"a", "b">` | the text is one of the strings, or none of them |
 | `Printable` | every character is `0x20..0x7E`: no control characters, nothing outside ASCII |
 | `Utf8` | well-formed UTF-8. Also takes a container of bytes. |
-| `Hostname` | dot-separated labels of letters, digits and hyphens. `localhost` passes. |
+| `Hostname` | dot-separated labels of letters, digits and hyphens. `localhost` passes. An IP address does not, and neither does a wrong one, such as `192.168.1.999`. |
 | `Ipv4Address`, `Ipv6Address`, `IpAddress` | four dotted octets; eight hex groups with one optional `::`; either |
 | `EmailAddress` | `local@domain` with at least one dot in the domain |
-| `Url` | a scheme, a colon, and something after it. No whitespace. |
+| `Url` | a scheme, a colon, and something after it. No whitespace. `http` and `https` need a host too. |
 | `MacAddress` | six hex pairs, all `:` or all `-` separated |
 | `Uuid` | `8-4-4-4-12` hex digits, any case |
 

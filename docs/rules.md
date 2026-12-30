@@ -183,8 +183,14 @@ names and do not cover every corner of the RFCs. `EmailAddress` accepts
 `local@domain` with the characters RFC 5322 allows unquoted, and a domain with
 at least one dot. It rejects quoted local parts and IP-literal domains, which
 almost nothing uses. `Url` accepts a scheme, a colon and at least one more
-character, with no whitespace. If you need a full parser, write a rule around
-one. `passes` can call anything.
+character, with no whitespace. For `http` and `https` there must be a host, which
+can be any text. If you need a full parser, write a rule around one. `passes` can
+call anything.
+
+`Hostname` does not accept an IP address. For a field that can have either, write
+`AnyOf<Hostname, IpAddress>`. If the last label of a name is a number, `Hostname`
+rejects it, so `192.168.1.999` fails both rules. Browsers read such a name as an
+IPv4 address too.
 
 For a `const char*`, put `NotNull` first, so the text rules never read
 through a null pointer.
