@@ -137,7 +137,8 @@ next version.
   `enum class` with bit operators. A bit rule gives no warning if one of the value and
   the mask is signed.
 - The size rules give no sign warning for a container with a signed `size()`, such as
-  the ones of Qt.
+  the ones of Qt. `NonEmpty` works for a container that has `size()` and no `empty()`,
+  such as a `std::valarray`.
 - Two values of a struct that inherits from a `Validated<std::string, ...>` compare with
   no warning. Before, both compilers said that the comparison is ambiguous.
 - An explicit conversion from a `Validated<double, ...>` to a `Validated<float, ...>`

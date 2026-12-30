@@ -1438,7 +1438,7 @@ concept has_other_bits = has_bits<V, N> && requires(V& v, const N& n) {
 template <typename C>
 concept has_size = requires(const C& c) { std::size(c); };
 template <typename C>
-concept has_empty = requires(const C& c) { std::empty(c); };
+concept has_empty = requires(const C& c) { std::empty(c); } || has_size<C>;
 // Not with a `*`, because the compiler then needs the definition of the element type.
 template <typename C>
 concept has_elements = !testable<C> || requires(const C& c) { std::begin(c); std::end(c); };
@@ -1845,7 +1845,11 @@ using PortNumber = Named<Between<1, 65535>, "a port number 1..65535">;
 // std::string_view, std::vector, std::array, std::span, and so on.
 
 struct NonEmpty {
-    static constexpr bool passes(const detail::has_empty auto& c) { return !std::empty(c); }
+    // A std::forward_list has no size(), and a std::valarray no empty().
+    static constexpr bool passes(const detail::has_empty auto& c) {
+        if constexpr (requires { std::empty(c); }) return !std::empty(c);
+        else return !detail::equal(std::size(c), 0);
+    }
     static std::string requirement() { return "non-empty"; }
 };
 

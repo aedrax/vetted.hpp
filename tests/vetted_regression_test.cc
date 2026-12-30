@@ -942,6 +942,7 @@ struct SignedList {
     constexpr std::ptrdiff_t size() const { return count; }
 };
 static_assert(Validated<SignedList, SizeAtLeast<2>, SizeAtMost<3>, SizeIs<3>>::try_from(SignedList{3}));
+static_assert(NonEmpty::passes(SignedList{1}) && !NonEmpty::passes(SignedList{0}));   // it has no empty()
 static_assert(!SizeAtLeast<2>::passes(SignedList{1}) && !SizeAtMost<3>::passes(SignedList{4}) && !SizeIs<3>::passes(SignedList{2}));
 
 // Utf8 reads bytes. It cut a wchar_t or an int down to one.
