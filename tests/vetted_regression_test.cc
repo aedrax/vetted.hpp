@@ -915,6 +915,11 @@ static_assert(!fit<int64_t, Satisfies<is_even, "even">> && !fit<double, Satisfie
 static_assert(!fit<std::vector<double>, Each<SmallInt>> && !fit<std::vector<Validated<double>>, Each<SmallInt>> && fit<std::vector<Validated<int>>, Each<SmallInt>>);
 static_assert(fit<int, Satisfies<is_small, "< 100">> && fit<float, Satisfies<is_small, "< 100">> && !fit<int64_t, Satisfies<is_small, "< 100">>);
 static_assert(fit<int64_t, Satisfies<[](auto n) { return n % 2 == 0; }, "even">>);
+// A struct that inherits from a Validated compares with no warning about two ways.
+struct Email : Validated<std::string, NonEmpty> { using Validated::Validated; };
+static_assert(std::totally_ordered<Email> && std::totally_ordered_with<Email, std::string>);
+bool in_order(const Email& a, const Email& b) { return a == a && a != b && a < b && a <= b && b > a && a == "a" && "a" == a && a < std::string("b"); }
+
 // An explicit conversion to a smaller floating-point type gives no warning.
 // (The tests build with -Wconversion.) The rules see the result.
 static_assert(Validated<float, Finite>{Validated<double, Finite>{0.5}} == 0.5f && Validated<double, Positive>{Validated<long, Positive>{3}} == 3.0);
@@ -1006,6 +1011,7 @@ void test_recursive() {
     CHECK(!decltype(Json::map)::element_type::try_from({{"", Json{}}}) && !decltype(Json::hash_map)::element_type::try_from({{"", Json{}}}));
     CHECK(decltype(Json::optionals)::element_type::try_from({std::nullopt, Json{}}) && decltype(Json::member)::element_type::try_from({"a", Json{}}));
     CHECK(!decltype(Json::pointer)::element_type::try_from(nullptr));
+    CHECK(in_order(Email{"a"}, Email{"b"}) && !in_order(Email{"b"}, Email{"a"}));
     CHECK(HasBitsVar<limit>::passes(7u) && OnlyBitsVar<limit>::passes(5u) && !OnlyBitsVar<limit>::passes(2u));   // limit is an int
     CHECK(TwoOrMore::try_from(Later{2}) && !TwoOrMore::try_from(Later{1}));
     CHECK(LaterPtr::try_from(std::make_shared<Later>(Later{7})) && !LaterPtr::try_from(std::make_shared<Later>(Later{0})));

@@ -138,6 +138,8 @@ next version.
   the mask is signed.
 - The size rules give no sign warning for a container with a signed `size()`, such as
   the ones of Qt.
+- Two values of a struct that inherits from a `Validated<std::string, ...>` compare with
+  no warning. Before, both compilers said that the comparison is ambiguous.
 - An explicit conversion from a `Validated<double, ...>` to a `Validated<float, ...>`
   gives no warning.
 - `Utf8` does not compile for a `std::wstring` or a list of `int`. Before, it cut each

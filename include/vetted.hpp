@@ -1147,10 +1147,13 @@ constexpr bool compares_with_a_value<std::expected<U, E>> = true;
 
 // A type that a Validated<T, ...> compares with through its T. If T is itself a
 // std::optional, that is T alone. With more, `optional == validated` compiles
-// and compares the wrong things.
+// and compares the wrong things. Not a struct that inherits from a Validated: it
+// compares as the Validated, and two ways to compare are ambiguous.
+template <typename T, RuleFor<T>... Rules>
+void takes_any_validated(const Validated<T, Rules...>&);
 template <typename U, typename T>
 concept other_operand =
-    !is_validated<U> && (std::same_as<U, T> || (!compares_with_a_value<U> && !compares_with_a_value<T>));
+    !requires(const U& u) { takes_any_validated(u); } && (std::same_as<U, T> || (!compares_with_a_value<U> && !compares_with_a_value<T>));
 
 // Puts two values in order as std::pair does: with <=> if they have it, and
 // with < if they do not. Many classes from before C++20 have only <.
