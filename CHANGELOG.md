@@ -40,6 +40,9 @@ next version.
   now ambiguous. Pass `name.get()`.
 - A null `const char*` fails for every class that takes one, before the rules run. If
   null has a meaning for your class, make the object first: `try_from(Label(text))`.
+- `parse` has an overload for a `const char*`. If a class of yours converts to a
+  `const char*` and to a `std::string_view`, the call is now ambiguous. Pass one of the
+  two: `Port::parse(std::string_view(text))`.
 - If you have an `operator+` of your own for a validated `std::string`, the header now has
   one too, and the call can be ambiguous or take that one. It returns a `std::string`.
   Remove yours, or give it another name.
@@ -55,7 +58,8 @@ next version.
   `-fno-finite-math-only`, or build the file that reads the input without the flag.
 - A type whose `T` is `bool` does not take a pointer. C++ converts each pointer that
   is not null to `true`, and so the text `"false"` too. Compare the text first:
-  `std::string_view(text) == "true"`.
+  `std::string_view(text) == "true"`. It also does not take a class that converts
+  both to a `bool` and to another number. (GCC still takes one that converts to an `int`.)
 - A `float` compares with a `double` limit as a `float`. So `AtMost<0.8>` accepts
   `0.8f`, and `In<0.1>` accepts `0.1f`. In the same way, `GreaterThan<0.8>` and
   `NotIn<0.1>` now reject them.

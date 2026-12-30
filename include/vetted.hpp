@@ -355,7 +355,7 @@ constexpr bool is_secret<Combinator<Rules...>> = (is_secret<Rules> || ...);
 
 // True for a Validated type with the rule Secret, for one whose T is such a type, and for
 // a struct that inherits from one of these. Not if the struct has a second Validated base
-// or if the base is private: C++ then does not convert it to the base.
+// or if the base is private: C++ then cannot tell which rules it has.
 template <typename V>
 struct finds_secret;
 template <typename T, RuleFor<T>... Rules>
