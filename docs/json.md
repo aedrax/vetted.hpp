@@ -26,6 +26,8 @@ void check_numbers(const nlohmann::json& j) {
         if (j.is_number_unsigned())   Number{j.get<std::uint64_t>()};
         else if (j.is_number_float()) Number{j.get<double>()};
         else                          Number{j.get<std::int64_t>()};   // throws if j is not a number
+    } else if constexpr (std::is_floating_point_v<T>) {
+        static_cast<void>(j.get<double>());   // throws if j is not a number. get<float>() reads `true` as 1
     } else if constexpr (requires { typename T::mapped_type; }) {
         if (j.is_object()) for (const auto& value : j) check_numbers<typename T::mapped_type>(value);
     } else if constexpr (std::ranges::range<T>) {

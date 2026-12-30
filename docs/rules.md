@@ -473,7 +473,7 @@ Give such a struct a `<<` of its own.
 
 `Each` says which element failed, from 0:
 `element 2: value 300: expected >= 0 and <= 100`. `violation` names the first one.
-`violations` names each one, up to 10, and then gives the count:
+`violations` names each one, up to 10 for each list, and then gives the count:
 `5000 elements fail: expected >= 0 and <= 100`. Inside `AllOf`, `AnyOf`, `Not`
 or `Named`, the message is about the whole container.
 
