@@ -457,6 +457,10 @@ concept other_value =
     (std::convertible_to<const U&, T> ? is_validated<U>
                                       : text<T> && text<U> && std::constructible_from<T, std::string_view>);
 
+// A Validated that holds text: a std::string, a std::string_view, a const char*.
+template <typename U>
+concept validated_text = is_validated<U> && requires(const U& u) { requires std::is_convertible_v<decltype(u.get()), std::string_view>; };
+
 // A std::string. A std::string_view of it has the same text, so it passes the
 // same rules.
 template <typename T>
@@ -669,9 +673,19 @@ class Validated {
         else visit(Rule{});
     }
 
-    // The message for text that is not a T.
-    static std::string unreadable(std::string_view text, std::errc error) requires detail::parsable<T> {
-        return (hides<T> ? "value" : describe_value(text)) + ": expected " + detail::number_requirement<T>(error);
+    // For parse_violation and parse_check. Reads the text as a number, and returns
+    // the reason if it is not one, or if a rule fails.
+    template <bool Hide>
+    static constexpr std::optional<std::string> unreadable(std::string_view text, T& v) requires detail::parsable<T> {
+        if (const std::errc error = detail::read_number(text, v); error != std::errc{}) {
+            return (Hide ? "value" : describe_value(text)) + ": expected " + detail::number_requirement<T>(error);
+        }
+        return first_failure<Hide>(v);
+    }
+    template <bool Hide>
+    static constexpr std::optional<std::string> unreadable(const char* text, T& v) requires detail::parsable<T> {
+        if (text == nullptr) return detail::failure<NotNull, Hide>(text);
+        return unreadable<Hide>(std::string_view(text), v);
     }
 
     struct already_checked {};
@@ -688,6 +702,12 @@ class Validated {
         using Rule = First<decltype(raw)>;
         if (!Rule::passes(raw)) return std::unexpected(message<Rule, Hide>(raw));
         return check_value<Hide>(static_cast<T>(raw));
+    }
+    template <bool Hide>
+    static constexpr std::expected<Validated, std::string> parsed(const auto& text) {
+        T v{};
+        if (auto reason = unreadable<Hide>(text, v)) return std::unexpected(std::move(*reason));
+        return Validated{v, already_checked{}};
     }
 #endif
 
@@ -774,13 +794,21 @@ public:
         requires detail::parsable<T>
     {
         T v{};
-        if (const std::errc error = detail::read_number(text, v); error != std::errc{}) return unreadable(text, error);
-        return violation(v);
+        return unreadable<hides<T>>(text, v);
     }
     [[nodiscard]] static constexpr std::optional<std::string> parse_violation(const char* text)
         requires detail::parsable<T>
     {
-        return text == nullptr ? detail::failure<NotNull, hides<T>>(text) : parse_violation(std::string_view(text));
+        T v{};
+        return unreadable<hides<T>>(text, v);
+    }
+    // For validated text. The message must not show it if it has the rule Secret.
+    template <detail::validated_text U>
+    [[nodiscard]] static constexpr std::optional<std::string> parse_violation(const U& text)
+        requires detail::parsable<T>
+    {
+        T v{};
+        return unreadable<hides<U>>(text.get(), v);
     }
 
     // The reason for a failure, with no exception. Runs the rules in order
@@ -888,17 +916,18 @@ public:
     [[nodiscard]] static constexpr std::expected<Validated, std::string> parse_check(std::string_view text)
         requires detail::parsable<T>
     {
-        T v{};
-        if (const std::errc error = detail::read_number(text, v); error != std::errc{}) {
-            return std::unexpected(unreadable(text, error));
-        }
-        return (check)(v);
+        return parsed<hides<T>>(text);
     }
     [[nodiscard]] static constexpr std::expected<Validated, std::string> parse_check(const char* text)
         requires detail::parsable<T>
     {
-        if (text == nullptr) return std::unexpected(detail::failure<NotNull, hides<T>>(text));
-        return parse_check(std::string_view(text));
+        return parsed<hides<T>>(text);
+    }
+    template <detail::validated_text U>
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> parse_check(const U& text)
+        requires detail::parsable<T>
+    {
+        return parsed<hides<U>>(text.get());
     }
 #endif
 

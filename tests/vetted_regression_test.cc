@@ -402,6 +402,17 @@ void test_safe_messages() {
     CHECK(shown(hundred.substr(3) + euro + "y") == "value \"" + hundred.substr(3) + euro + "\"... (101 bytes)");
     CHECK(shown(std::string(200, '\x80')).ends_with("\"... (200 bytes)"));
 
+    // A secret text that a number type reads.
+    using Digits = Validated<int, Between<0, 9999>>;
+    using PinText = Validated<std::string, Secret, NonEmpty>;
+    CHECK(Digits::parse_violation(PinText{"12a4"}) == "value: expected a whole number");
+    CHECK(Digits::parse_violation(PinText{"12345"}) == "value: expected >= 0 and <= 9999" && !Digits::parse_violation(PinText{"12"}));
+    CHECK(Digits::parse_violation(Validated<const char*, Secret>{"12a4"}) == "value: expected a whole number");
+    CHECK(Digits::parse_violation(Validated<const char*, Secret>{static_cast<const char*>(nullptr)}) == "value: expected not null");
+    CHECK(Digits::parse_violation(Validated<std::string, NonEmpty>{"12a4"}) == "value \"12a4\": expected a whole number");
+#if defined(__cpp_lib_expected)
+    CHECK(Digits::parse_check(PinText{"12a4"}).error() == "value: expected a whole number" && Digits::parse_check(PinText{"12"}) == Digits{12});
+#endif
     // A secret does not get into a message, whichever way it comes in.
     const std::string message = "value: expected of size >= 8";
     CHECK(Password::violation("hunter2") == message);
