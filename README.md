@@ -158,6 +158,10 @@ if (auto reason = Quantity::violation(raw)) {   // C++20
 }
 ```
 
+The result is the only sign of a failure, so the compiler warns about a line such
+as `Quantity::try_from(raw);`, which checks nothing. `Quantity{raw};` on a line of
+its own throws.
+
 `parse` works for each number type that `std::from_chars` reads. The whole text
 must be the number: `" 250"`, `"+250"` and `"250 items"` fail. For a `double`,
 libc++ needs version 20.
@@ -178,10 +182,10 @@ When `T` is an integer, a number of another type must be representable in
 `T`. It is not cut down to fit:
 
 ```cpp
-int raw = 65537;                 // 1 in the low 16 bits
-Quantity::try_from(raw);         // nullopt, not a Quantity of 1
-Quantity::violation(raw);        // "value 65537: expected representable in a signed 16-bit integer"
-Percent::try_from(3.99);         // nullopt, not 3
+int raw = 65537;                            // 1 in the low 16 bits
+auto quantity = Quantity::try_from(raw);    // nullopt, not a Quantity of 1
+auto reason   = Quantity::violation(raw);   // "value 65537: expected representable in a signed 16-bit integer"
+auto percent  = Percent::try_from(3.99);    // nullopt, not 3
 ```
 
 The message is safe to log. Control characters in text are escaped, text over
@@ -189,7 +193,7 @@ The message is safe to log. Control characters in text are escaped, text over
 
 ```cpp
 using Password = Validated<std::string, Secret, SizeAtLeast<8>>;
-Password::violation("hunter2");   // "value: expected of size >= 8"
+auto reason = Password::violation("hunter2");   // "value: expected of size >= 8"
 ```
 
 Each one also takes a less refined `Validated` type and runs only the rules

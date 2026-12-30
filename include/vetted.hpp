@@ -95,7 +95,8 @@ namespace vetted {
 // the first rule that fails, or std::nullopt. Use it in C++20, where there is
 // no std::expected. Validated::violations(v) gives the message of every rule
 // that fails. try_from, check and violation do not throw when a rule
-// fails. (A failed allocation for the message can throw std::bad_alloc.)
+// fails. (A failed allocation for the message can throw std::bad_alloc.) The
+// result is the only sign of a failure, so they are all [[nodiscard]].
 //
 // A type can take more rules without a repeat of the rules it has, and two
 // or more types with the same T can be combined (section 3):
@@ -524,7 +525,7 @@ public:
     constexpr explicit Validated(const U& u) : value_(checked<hides<U>>(converted<hides<U>>(+u))) {}
 
     // Non-throwing constructor, for input you do not trust.
-    static constexpr std::optional<Validated> try_from(T v) {
+    [[nodiscard]] static constexpr std::optional<Validated> try_from(T v) {
         if ((Rules::passes(v) && ...)) {
             return Validated{std::move(v), already_checked{}};
         }
@@ -532,18 +533,18 @@ public:
     }
 
     template <detail::other_number<T> U>
-    static constexpr std::optional<Validated> try_from(U u) {
+    [[nodiscard]] static constexpr std::optional<Validated> try_from(U u) {
         if (!FitsIn<T>::passes(+u)) return std::nullopt;
         return try_from(static_cast<T>(u));
     }
     template <detail::number_holder<T> U>
-    static constexpr std::optional<Validated> try_from(const U& u) { return try_from(+u); }
+    [[nodiscard]] static constexpr std::optional<Validated> try_from(const U& u) { return try_from(+u); }
 
     // The same for a number as text: Quantity::parse("250"). The whole text must
     // be the number, as std::from_chars reads it: base 10, with no space and no
     // plus sign. Returns std::nullopt if it is not, if T cannot hold it, or if a
     // rule fails.
-    static constexpr std::optional<Validated> parse(std::string_view text) requires detail::parsable<T> {
+    [[nodiscard]] static constexpr std::optional<Validated> parse(std::string_view text) requires detail::parsable<T> {
         T v{};
         const char* const end = text.data() + text.size();
         const auto [stop, error] = std::from_chars(text.data(), end, v);
@@ -557,16 +558,20 @@ public:
     // if every rule passes. A passing constant gives std::nullopt at compile
     // time. A failing constant fails the build and names the rule, as the
     // constructor does.
-    static constexpr std::optional<std::string> violation(argument v) { return first_failure<hides<T>>(v); }
+    [[nodiscard]] static constexpr std::optional<std::string> violation(argument v) {
+        return first_failure<hides<T>>(v);
+    }
 
     template <detail::other_number<T> U>
-    static constexpr std::optional<std::string> violation(U u) { return first_failure_of<hides<U>>(+u); }
+    [[nodiscard]] static constexpr std::optional<std::string> violation(U u) { return first_failure_of<hides<U>>(+u); }
     template <detail::number_holder<T> U>
-    static constexpr std::optional<std::string> violation(const U& u) { return first_failure_of<hides<U>>(+u); }
+    [[nodiscard]] static constexpr std::optional<std::string> violation(const U& u) {
+        return first_failure_of<hides<U>>(+u);
+    }
 
     // The same for narrowing. Runs only the rules the other type lacks.
     template <RuleFor<T>... Proven>
-    static constexpr std::optional<std::string> violation(const Validated<T, Proven...>& other) {
+    [[nodiscard]] static constexpr std::optional<std::string> violation(const Validated<T, Proven...>& other) {
         std::optional<std::string> reason;
         constexpr bool hide = hides<Validated<T, Proven...>>;
         static_cast<void>(((!one_of<Rules, Proven...> && fails<Rules, hide>(other.get(), reason)) || ...));
@@ -577,13 +582,15 @@ public:
     // time. Empty if the value passes. It does not stop at the first failure, so
     // each rule must be safe for a value that failed the rules before it.
     // NotNull is the exception: the rules after it do not run on a null pointer.
-    static constexpr std::vector<std::string> violations(argument v) { return all_failures<hides<T>>(v); }
+    [[nodiscard]] static constexpr std::vector<std::string> violations(argument v) { return all_failures<hides<T>>(v); }
     template <detail::other_number<T> U>
-    static constexpr std::vector<std::string> violations(U u) { return all_failures_of<hides<U>>(+u); }
+    [[nodiscard]] static constexpr std::vector<std::string> violations(U u) { return all_failures_of<hides<U>>(+u); }
     template <detail::number_holder<T> U>
-    static constexpr std::vector<std::string> violations(const U& u) { return all_failures_of<hides<U>>(+u); }
+    [[nodiscard]] static constexpr std::vector<std::string> violations(const U& u) {
+        return all_failures_of<hides<U>>(+u);
+    }
     template <RuleFor<T>... Proven>
-    static constexpr std::vector<std::string> violations(const Validated<T, Proven...>& other) {
+    [[nodiscard]] static constexpr std::vector<std::string> violations(const Validated<T, Proven...>& other) {
         return all_failures<hides<Validated<T, Proven...>>, Proven...>(other.get());
     }
 
@@ -610,18 +617,22 @@ public:
 #if defined(__cpp_lib_expected)
     // C++23: the value, or the reason it failed. The same checks and the same
     // text as violation().
-    static constexpr std::expected<Validated, std::string> check(T v) {
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> check(T v) {
         if (auto reason = violation(v)) return std::unexpected(std::move(*reason));
         return Validated{std::move(v), already_checked{}};
     }
 
     template <detail::other_number<T> U>
-    static constexpr std::expected<Validated, std::string> check(U u) { return check_number<hides<U>>(+u); }
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> check(U u) {
+        return check_number<hides<U>>(+u);
+    }
     template <detail::number_holder<T> U>
-    static constexpr std::expected<Validated, std::string> check(const U& u) { return check_number<hides<U>>(+u); }
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> check(const U& u) {
+        return check_number<hides<U>>(+u);
+    }
 
     template <RuleFor<T>... Proven>
-    static constexpr std::expected<Validated, std::string> check(Validated<T, Proven...> other) {
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> check(Validated<T, Proven...> other) {
         if (auto reason = violation(other)) return std::unexpected(std::move(*reason));
         return Validated{std::move(other.value_), already_checked{}};
     }
@@ -648,7 +659,7 @@ public:
 
     // Non-throwing narrowing. Runs only the rules the other type lacks.
     template <RuleFor<T>... Proven>
-    static constexpr std::optional<Validated> try_from(Validated<T, Proven...> other) {
+    [[nodiscard]] static constexpr std::optional<Validated> try_from(Validated<T, Proven...> other) {
         if (((one_of<Rules, Proven...> || Rules::passes(other.get())) && ...)) {
             return Validated{std::move(other.value_), already_checked{}};
         }
