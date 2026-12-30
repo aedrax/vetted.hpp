@@ -437,7 +437,8 @@ quotes and backslashes: a newline prints as `\n`, and an escape code as
 characters that change the text direction, such as U+202E, because a log can show
 text with those in another order. Other bytes above `0x7F` stay if the text is
 well-formed UTF-8. Text over 100 bytes is cut, and its size follows:
-`value "aaa..."... (5000 bytes)`.
+`value "aaa..."... (5000 bytes)`. The text of a rule is escaped in the same way, as in
+`starting with "a\n"`. It is not cut.
 
 `Secret` is a rule that always passes. The messages of a type that has it do
 not show the value, and neither do the messages of a type that a value of it

@@ -101,7 +101,9 @@ next version.
   same applies to a `std::filesystem::path`, and to a class of your own that takes a
   `const char*`. For text, a `nullptr` in the code does not compile.
 - A message escapes the Unicode line separators and the characters that change the
-  text direction. Before, only control characters were escaped.
+  text direction. Before, only control characters were escaped. It also escapes the
+  text of the rules `StartsWith`, `EndsWith`, `Contains` and `OnlyChars`, and of
+  their `Var` forms. Before, a newline in that text started a new line in a log.
 - `InVar` finds the value in a `std::set` or a `std::unordered_set` by its key.
   Before, it read every element: more than 1 ms for 100,000 of them. The message
   of a long list is cut. Before, it had every value.

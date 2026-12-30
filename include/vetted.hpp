@@ -1843,14 +1843,14 @@ template <fixed_string Prefix>
 struct StartsWith {
     static constexpr std::string_view prefix = Prefix.view();
     static constexpr bool passes(std::string_view s) { return s.starts_with(Prefix.view()); }
-    static std::string requirement() { return "starting with \"" + std::string(Prefix.view()) + "\""; }
+    static std::string requirement() { return "starting with " + detail::quoted(Prefix.view()); }
 };
 
 template <fixed_string Suffix>
 struct EndsWith {
     static constexpr std::string_view suffix = Suffix.view();
     static constexpr bool passes(std::string_view s) { return s.ends_with(Suffix.view()); }
-    static std::string requirement() { return "ending with \"" + std::string(Suffix.view()) + "\""; }
+    static std::string requirement() { return "ending with " + detail::quoted(Suffix.view()); }
 };
 
 template <fixed_string Part>
@@ -1859,7 +1859,7 @@ struct Contains {
     static constexpr bool passes(std::string_view s) {
         return s.find(Part.view()) != std::string_view::npos;
     }
-    static std::string requirement() { return "containing \"" + std::string(Part.view()) + "\""; }
+    static std::string requirement() { return "containing " + detail::quoted(Part.view()); }
 };
 
 // Passes if every character is in Allowed. Combine with NonEmpty if the
@@ -1870,9 +1870,7 @@ struct OnlyChars {
     static constexpr bool passes(std::string_view s) {
         return s.find_first_not_of(Allowed.view()) == std::string_view::npos;
     }
-    static std::string requirement() {
-        return "only characters from \"" + std::string(Allowed.view()) + "\"";
-    }
+    static std::string requirement() { return "only characters from " + detail::quoted(Allowed.view()); }
 };
 
 // Passes if the text is one of the given strings: InText<"debug", "info">. In
@@ -2141,17 +2139,13 @@ using SizeBetweenVar = AllOf<SizeAtLeastVar<Lo>, SizeAtMostVar<Hi>>;
 template <auto& Prefix>
 struct StartsWithVar {
     static constexpr bool passes(std::string_view s) { return s.starts_with(std::string_view(Prefix)); }
-    static std::string requirement() {
-        return "starting with \"" + std::string(std::string_view(Prefix)) + "\"";
-    }
+    static std::string requirement() { return "starting with " + detail::quoted(std::string_view(Prefix)); }
 };
 
 template <auto& Suffix>
 struct EndsWithVar {
     static constexpr bool passes(std::string_view s) { return s.ends_with(std::string_view(Suffix)); }
-    static std::string requirement() {
-        return "ending with \"" + std::string(std::string_view(Suffix)) + "\"";
-    }
+    static std::string requirement() { return "ending with " + detail::quoted(std::string_view(Suffix)); }
 };
 
 template <auto& Part>
@@ -2159,9 +2153,7 @@ struct ContainsVar {
     static constexpr bool passes(std::string_view s) {
         return s.find(std::string_view(Part)) != std::string_view::npos;
     }
-    static std::string requirement() {
-        return "containing \"" + std::string(std::string_view(Part)) + "\"";
-    }
+    static std::string requirement() { return "containing " + detail::quoted(std::string_view(Part)); }
 };
 
 template <auto& Allowed>
@@ -2169,9 +2161,7 @@ struct OnlyCharsVar {
     static constexpr bool passes(std::string_view s) {
         return s.find_first_not_of(std::string_view(Allowed)) == std::string_view::npos;
     }
-    static std::string requirement() {
-        return "only characters from \"" + std::string(std::string_view(Allowed)) + "\"";
-    }
+    static std::string requirement() { return "only characters from " + detail::quoted(std::string_view(Allowed)); }
 };
 
 // ---------------------------------------------------------------------------

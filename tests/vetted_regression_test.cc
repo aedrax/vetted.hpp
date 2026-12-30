@@ -742,6 +742,25 @@ void test_print_to() {
     CHECK(out.str() == "(secret)(secret)");
 }
 
+// ---------------------------------------------------------------------------
+// 16. The text of a rule is escaped in a message. It can come from a config file.
+// ---------------------------------------------------------------------------
+
+std::string from_config = "a\n\"b";
+
+void test_rule_text() {
+    const std::string shown = R"("a\n\"b")";
+    CHECK(StartsWithVar<from_config>::requirement() == "starting with " + shown);
+    CHECK(EndsWithVar<from_config>::requirement() == "ending with " + shown);
+    CHECK(ContainsVar<from_config>::requirement() == "containing " + shown);
+    CHECK(OnlyCharsVar<from_config>::requirement() == "only characters from " + shown);
+    CHECK(StartsWith<"a\n\"b">::requirement() == "starting with " + shown);
+    CHECK(EndsWith<"a\n\"b">::requirement() == "ending with " + shown);
+    CHECK(Contains<"a\n\"b">::requirement() == "containing " + shown);
+    CHECK(OnlyChars<"a\n\"b">::requirement() == "only characters from " + shown);
+    CHECK(StartsWith<"https://">::requirement() == R"(starting with "https://")");
+}
+
 }  // namespace
 
 int main() {
@@ -759,6 +778,7 @@ int main() {
     test_long_list();
     test_float_limits();
     test_print_to();
+    test_rule_text();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
