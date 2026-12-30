@@ -220,12 +220,6 @@ template <typename V>
 concept text = std::is_convertible_v<const V&, std::string_view> && !std::is_pointer_v<V> &&
                !std::is_null_pointer_v<V>;
 
-// Text that a T can copy, but does not convert to it by itself: a
-// std::string_view for a std::string.
-template <typename U, typename T>
-concept text_to_copy =
-    text<T> && text<U> && !std::convertible_to<const U&, T> && std::constructible_from<T, std::string_view>;
-
 // A std::chrono::duration. This finds it by its members, because <chrono> adds
 // much compile time to a header that does not use it.
 template <typename V>
@@ -345,8 +339,14 @@ concept number = !std::is_class_v<N> && requires(N n) { n * 1; };
 template <typename T, RuleFor<T>... Rules>
 void takes_validated(const Validated<T, Rules...>&);
 
+template <typename V>
+constexpr bool is_validated = false;
+template <typename T, RuleFor<T>... Rules>
+constexpr bool is_validated<Validated<T, Rules...>> = true;
+
 template <typename T, RuleFor<T>... Rules>
 constexpr bool is_secret<Validated<T, Rules...>> = (is_secret<Rules> || ...);
+
 
 // A number type that std::from_chars can read. Not char or bool, because the
 // text for one of those is not clearly a number.
@@ -412,6 +412,16 @@ template <typename T, typename C>
 struct first_rule<T, C*> {
     using type = NotNull;
 };
+
+// What else becomes a T, and is not a T: text that converts only through a
+// std::string_view, such as a std::string_view for a std::string, and a Validated
+// with another T. That one converts by itself, but the messages must see its rule
+// Secret. A Validated with the same T is not in this group, as for a number_holder.
+template <typename U, typename T>
+concept other_value =
+    !reads_as_number<U, T> && !requires(const U& u) { takes_validated<T>(u); } &&
+    (std::convertible_to<const U&, T> ? is_validated<U>
+                                      : text<T> && text<U> && std::constructible_from<T, std::string_view>);
 
 // True if a cast of n to U keeps the value. For a floating-point n, that
 // means a whole number in range. NaN and infinity are not representable.
@@ -500,9 +510,11 @@ class Validated {
         return static_cast<T>(raw);
     }
 
-    // Makes a T of text that does not convert to it by itself.
-    static constexpr T copied(std::string_view text) requires std::constructible_from<T, std::string_view> {
-        return T(text);
+    // Makes a T of a detail::other_value.
+    template <typename U>
+    static constexpr T copied(const U& u) {
+        if constexpr (std::convertible_to<const U&, T>) return u;
+        else return T(std::string_view(u));
     }
 
     // Runs every rule in order. The comma fold expands to
@@ -631,8 +643,9 @@ public:
     constexpr explicit Validated(const U& u) : value_(checked<hides<U>>(converted<hides<U>>(+u))) {}
 
     // The same for a std::string_view, when T is a std::string. It copies the
-    // text. Each function below has this form too.
-    template <detail::text_to_copy<T> U>
+    // text. It also takes a Validated with another T that converts to this one.
+    // Each function below has this form too.
+    template <detail::other_value<T> U>
     constexpr explicit Validated(const U& u) : value_(checked<hides<U>>(copied(u))) {}
 
     // Non-throwing constructor, for input you do not trust.
@@ -650,7 +663,7 @@ public:
     }
     template <detail::number_holder<T> U>
     [[nodiscard]] static constexpr std::optional<Validated> try_from(const U& u) { return try_from(+u); }
-    template <detail::text_to_copy<T> U>
+    template <detail::other_value<T> U>
     [[nodiscard]] static constexpr std::optional<Validated> try_from(const U& u) { return try_from(copied(u)); }
 
     // The same for a number as text: Quantity::parse("250"). The whole text must
@@ -699,7 +712,7 @@ public:
     [[nodiscard]] static constexpr std::optional<std::string> violation(const U& u) {
         return first_failure_of<hides<U>>(+u);
     }
-    template <detail::text_to_copy<T> U>
+    template <detail::other_value<T> U>
     [[nodiscard]] static constexpr std::optional<std::string> violation(const U& u) {
         return first_failure<hides<U>>(copied(u));
     }
@@ -724,7 +737,7 @@ public:
     [[nodiscard]] static constexpr std::vector<std::string> violations(const U& u) {
         return all_failures_of<hides<U>>(+u);
     }
-    template <detail::text_to_copy<T> U>
+    template <detail::other_value<T> U>
     [[nodiscard]] static constexpr std::vector<std::string> violations(const U& u) {
         return all_failures<hides<U>>(copied(u));
     }
@@ -749,7 +762,7 @@ public:
     static constexpr void for_each_violation(U u, auto&& visit) { visit_rules_of(+u, visit); }
     template <detail::number_holder<T> U>
     static constexpr void for_each_violation(const U& u, auto&& visit) { visit_rules_of(+u, visit); }
-    template <detail::text_to_copy<T> U>
+    template <detail::other_value<T> U>
     static constexpr void for_each_violation(const U& u, auto&& visit) { visit_rules<>(copied(u), visit); }
     template <RuleFor<T>... Proven>
     static constexpr void for_each_violation(const Validated<T, Proven...>& other, auto&& visit) {
@@ -771,7 +784,7 @@ public:
     [[nodiscard]] static constexpr std::expected<Validated, std::string> check(const U& u) {
         return check_raw<hides<U>>(+u);
     }
-    template <detail::text_to_copy<T> U>
+    template <detail::other_value<T> U>
     [[nodiscard]] static constexpr std::expected<Validated, std::string> check(const U& u) {
         return check_value<hides<U>>(copied(u));
     }
@@ -905,11 +918,6 @@ public:
 // compares with. They make a validated string work in std::sort and std::map.
 
 namespace detail {
-
-template <typename V>
-constexpr bool is_validated = false;
-template <typename T, RuleFor<T>... Rules>
-constexpr bool is_validated<Validated<T, Rules...>> = true;
 
 // A std::optional or a std::expected compares with a value through a template of
 // its own. With one here too, `name == Name::try_from(text)` is ambiguous.

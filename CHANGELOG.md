@@ -68,6 +68,9 @@ next version.
 
 ### Fixed
 
+- The messages of a type with another `T` do not show a value that comes from a
+  type with the rule `Secret`. Before, a `Validated<std::string_view, ...>` showed a
+  secret `std::string`, and a `Validated<double, ...>` a secret `int`.
 - Two versions of the header in one program no longer mix. Before, a program with
   a library that had its own copy could run the rules of the wrong version, and
   nothing warned.

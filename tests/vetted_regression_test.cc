@@ -533,6 +533,15 @@ void test_secret_stays() {
     const Password password{"hunter2hunter2"};
     CHECK(Text{password}.get() == "hunter2hunter2" && Text::try_from(password).has_value());
     CHECK(Text::With<SizeAtMost<9>>::violation(password) == "value: expected of size <= 9");
+    // A type with another T hides it too.
+    using View = Validated<std::string_view, SizeAtMost<9>>;
+    const std::string reason = "value: expected of size <= 9";
+    CHECK(View::violation(password) == reason && View::violations(password) == std::vector{reason});
+    CHECK(thrown([&] { return View{password}; }) == reason && !View::try_from(password));
+    CHECK(Validated<double, AtMost<9.5>>::violation(Pin{123456}).value().starts_with("value: expected <= 9.5"));
+#if defined(__cpp_lib_expected)
+    CHECK(View::check(password).error() == reason);
+#endif
 }
 
 // ---------------------------------------------------------------------------
