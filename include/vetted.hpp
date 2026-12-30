@@ -1848,21 +1848,21 @@ struct NonEmpty {
 template <std::size_t N>
 struct SizeIs {
     static constexpr std::size_t size = N;
-    static constexpr bool passes(const detail::has_size auto& c) { return std::size(c) == N; }
+    static constexpr bool passes(const detail::has_size auto& c) { return detail::equal(std::size(c), N); }
     static std::string requirement() { return "of size " + detail::to_text(N); }
 };
 
 template <std::size_t N>
 struct SizeAtLeast {
     static constexpr std::size_t min = N;
-    static constexpr bool passes(const detail::has_size auto& c) { return std::size(c) >= N; }
+    static constexpr bool passes(const detail::has_size auto& c) { return detail::at_least(std::size(c), N); }
     static std::string requirement() { return "of size >= " + detail::to_text(N); }
 };
 
 template <std::size_t N>
 struct SizeAtMost {
     static constexpr std::size_t max = N;
-    static constexpr bool passes(const detail::has_size auto& c) { return std::size(c) <= N; }
+    static constexpr bool passes(const detail::has_size auto& c) { return detail::at_most(std::size(c), N); }
     static std::string requirement() { return "of size <= " + detail::to_text(N); }
 };
 

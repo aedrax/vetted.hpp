@@ -136,6 +136,8 @@ next version.
 - `OnlyBits` works for a `std::byte`, a `std::filesystem::perms` and every other
   `enum class` with bit operators. A bit rule gives no warning if one of the value and
   the mask is signed.
+- The size rules give no sign warning for a container with a signed `size()`, such as
+  the ones of Qt.
 - `Utf8` does not compile for a `std::wstring` or a list of `int`. Before, it cut each
   element down to one byte. It does compile for a `const char*` now.
 - The message of a rule compiles if its limit is a date or a class of your own. Before,

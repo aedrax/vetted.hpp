@@ -927,6 +927,14 @@ static_assert(fit<Switch, HasBits<Switch::on>> && !fit<Switch, OnlyBits<Switch::
 static_assert(OnlyBits<7u>::passes(5) && !OnlyBits<7u>::passes(int64_t{-1}) && HasBits<4>::passes(4u) && HasBits<4u>::passes(-1));
 static_assert(!OnlyBits<0xFFu>::passes(uint64_t{1} << 40) && HasBits<6>::passes(7u) && !HasBits<6>::passes(3u));
 
+// A container with a signed size, as in Qt. (The tests build with -Wsign-compare.)
+struct SignedList {
+    std::ptrdiff_t count;
+    constexpr std::ptrdiff_t size() const { return count; }
+};
+static_assert(Validated<SignedList, SizeAtLeast<2>, SizeAtMost<3>, SizeIs<3>>::try_from(SignedList{3}));
+static_assert(!SizeAtLeast<2>::passes(SignedList{1}) && !SizeAtMost<3>::passes(SignedList{4}) && !SizeIs<3>::passes(SignedList{2}));
+
 // Utf8 reads bytes. It cut a wchar_t or an int down to one.
 static_assert(!fit<std::wstring, Utf8> && !fit<std::vector<int>, Utf8> && !fit<std::vector<double>, Utf8> && !fit<std::vector<bool>, Utf8>);
 static_assert(fit<std::string, Utf8> && fit<std::span<const std::byte>, Utf8> && fit<std::vector<signed char>, Utf8> && fit<char[4], Utf8>);
