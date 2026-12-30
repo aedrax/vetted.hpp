@@ -636,6 +636,34 @@ void test_long_list() {
     CHECK(InVar<tags>::passes("hot") && NotInVar<tags>::passes("old"));
 }
 
+// ---------------------------------------------------------------------------
+// 13. A pointer is not a bool, so the text "false" does not become true
+// ---------------------------------------------------------------------------
+
+constexpr bool is_true(bool b) { return b; }
+using Accepted = Validated<bool, Satisfies<is_true, "accepted">>;
+
+// True if each function of V takes a U.
+template <typename V, typename U>
+constexpr bool takes = std::is_constructible_v<V, U> && requires(U u) {
+    V::try_from(u);
+    V::violation(u);
+    V::violations(u);
+    V::for_each_violation(u, [](auto) {});
+};
+template <typename V, typename U>
+constexpr bool refuses = !std::is_constructible_v<V, U> && !requires(U u) { V::try_from(u); } &&
+                         !requires(U u) { V::violation(u); } && !requires(U u) { V::violations(u); } &&
+                         !requires(U u) { V::for_each_violation(u, [](auto) {}); } && !requires(U u) { V::check(u); };
+
+static_assert(refuses<Accepted, const char*> && refuses<Accepted, char*> && refuses<Accepted, const char (&)[6]>);
+static_assert(refuses<Accepted, int*> && refuses<Accepted, bool (*)(bool)> && refuses<Accepted, int Accepted::*>);
+static_assert(refuses<Accepted, Validated<int*, NotNull>> && refuses<Accepted, Validated<const char*, NotNull>>);
+static_assert(takes<Accepted, bool> && takes<Accepted, int> && takes<Accepted, double> && takes<Accepted, std::atomic<bool>&>);
+static_assert(takes<Accepted, std::true_type> && takes<Accepted, std::vector<bool>::reference>);
+static_assert(takes<Accepted, Validated<bool>> && takes<Accepted, Validated<int, Positive>>);
+static_assert(Accepted::try_from(1) && !Accepted::try_from(2) && !Accepted::try_from(0.5) && !Accepted::try_from(false));
+
 }  // namespace
 
 int main() {

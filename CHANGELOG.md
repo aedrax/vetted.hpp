@@ -43,6 +43,9 @@ next version.
 - The rule `Finite` does not compile with `-ffast-math`, `-Ofast` or `/fp:fast` for
   a floating-point number. The compiler removes the check there, so NaN passed. Add
   `-fno-finite-math-only`, or build the file that reads the input without the flag.
+- A type whose `T` is `bool` does not take a pointer. C++ converts each pointer that
+  is not null to `true`, and so the text `"false"` too. Compare the text first:
+  `std::string_view(text) == "true"`.
 - Every type is in an inline namespace with the version: `vetted::v0_7_0`. Your
   code still writes `vetted::`. But a forward declaration of a type in
   `namespace vetted` no longer works, so include the header. A function that takes

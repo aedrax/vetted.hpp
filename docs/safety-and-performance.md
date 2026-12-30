@@ -76,6 +76,9 @@ convert to a number, such as `std::atomic<int>` and a `Validated` with another
 to, so the library cannot see the number it held. A floating-point `T` rounds,
 as any `double` does, and the rules read the result.
 
+When `T` is `bool`, a pointer does not compile. C++ converts each pointer that is
+not null to `true`, and so the text `"false"` too.
+
 ## Fast math removes the check for NaN
 
 With `-ffast-math` or `-Ofast` the compiler assumes that no number is NaN or

@@ -414,13 +414,19 @@ struct first_rule<T, C*> {
     using type = NotNull;
 };
 
+// A pointer, when T is bool. C++ makes `true` of each one that is not null, and so
+// of the text "false". A function and a Validated pointer convert in the same way.
+template <typename U, typename T>
+concept wrong_input = std::is_same_v<T, bool> && !std::is_same_v<U, T> && std::convertible_to<const U&, T> &&
+                      !reads_as_number<U, T> && !requires(const U& u) { takes_validated<T>(u); };
+
 // What else becomes a T, and is not a T: text that converts only through a
 // std::string_view, such as a std::string_view for a std::string, and a Validated
 // with another T. That one converts by itself, but the messages must see its rule
 // Secret. A Validated with the same T is not in this group, as for a number_holder.
 template <typename U, typename T>
 concept other_value =
-    !reads_as_number<U, T> && !requires(const U& u) { takes_validated<T>(u); } &&
+    !reads_as_number<U, T> && !wrong_input<U, T> && !requires(const U& u) { takes_validated<T>(u); } &&
     (std::convertible_to<const U&, T> ? is_validated<U>
                                       : text<T> && text<U> && std::constructible_from<T, std::string_view>);
 
@@ -676,6 +682,14 @@ public:
     // Each function below has this form too.
     template <detail::other_value<T> U>
     constexpr explicit Validated(const U& u) : value_(checked<hides<U>>(copied(u))) {}
+
+    // Not for a pointer when T is bool: the text "false" would be true.
+    template <detail::wrong_input<T> U> explicit Validated(const U&) = delete;
+    template <detail::wrong_input<T> U> static void try_from(const U&) = delete;
+    template <detail::wrong_input<T> U> static void check(const U&) = delete;
+    template <detail::wrong_input<T> U> static void violation(const U&) = delete;
+    template <detail::wrong_input<T> U> static void violations(const U&) = delete;
+    template <detail::wrong_input<T> U> static void for_each_violation(const U&, auto&&) = delete;
 
     // Non-throwing constructor, for input you do not trust.
     [[nodiscard]] static constexpr std::optional<Validated> try_from(T v) {
