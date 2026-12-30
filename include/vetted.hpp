@@ -372,6 +372,25 @@ template <typename U, typename T>
 concept number_holder =
     std::is_class_v<U> && !requires(const U& u) { takes_validated<T>(u); } && reads_as_number<U, T>;
 
+// A C string, when T is text. It can be null: std::getenv gives that for a
+// variable that is not set.
+template <typename U, typename T>
+concept c_string = text<T> && std::is_pointer_v<U> && std::convertible_to<U, const char*> &&
+                   std::convertible_to<const char*, T>;
+
+// What becomes a T after one rule of its own, and the rule: a number must be
+// representable in T, and a C string must not be null.
+template <typename U, typename T>
+concept raw_input = other_number<U, T> || c_string<U, T>;
+template <typename T, typename U>
+struct first_rule {
+    using type = FitsIn<T>;
+};
+template <typename T, typename C>
+struct first_rule<T, C*> {
+    using type = NotNull;
+};
+
 // True if a cast of n to U keeps the value. For a floating-point n, that
 // means a whole number in range. NaN and infinity are not representable.
 template <std::integral U, number N>
@@ -406,6 +425,10 @@ class Validated {
     template <typename From>
     static constexpr bool hides = (detail::is_secret<Rules> || ...) || detail::is_secret<From>;
 
+    // The rule for a number of another type or a C string, before it becomes a T.
+    template <typename U>
+    using First = typename detail::first_rule<T, U>::type;
+
     // True if NotNull is in the list of rules.
     static constexpr bool not_null = one_of<NotNull, Rules...>;
 
@@ -431,25 +454,28 @@ class Validated {
 #endif
     }
 
-    // Runs one rule. Returns true and sets `reason` if the rule fails. Fails
-    // the build at compile time, because the message needs std::to_string or
-    // std::format, and neither one is constexpr.
+    // The message for a rule that fails. Fails the build at compile time, because
+    // it needs std::to_string or std::format, and neither one is constexpr.
+    template <typename Rule, bool Hide>
+    static constexpr std::string message(const auto& v) {
+        if (std::is_constant_evaluated()) rule_violated<Rule>();
+        return detail::failure<Rule, Hide>(v);
+    }
+
+    // Runs one rule. Returns true and sets `reason` if the rule fails.
     template <typename Rule, bool Hide>
     static constexpr bool fails(const auto& v, std::optional<std::string>& reason) {
         if (Rule::passes(v)) return false;
-        if (std::is_constant_evaluated()) {
-            rule_violated<Rule>();
-        } else {
-            reason = detail::failure<Rule, Hide>(v);
-        }
+        reason = message<Rule, Hide>(v);
         return true;
     }
 
-    // Converts a number of another type to T. Fails if T cannot represent it.
+    // Converts a number of another type or a C string to T. Fails if T cannot
+    // represent the number, or if the C string is null.
     template <bool Hide>
-    static constexpr T converted(auto n) {
-        enforce<FitsIn<T>, Hide>(n);
-        return static_cast<T>(n);
+    static constexpr T converted(auto raw) {
+        enforce<First<decltype(raw)>, Hide>(raw);
+        return static_cast<T>(raw);
     }
 
     // Makes a T of text that does not convert to it by itself.
@@ -482,12 +508,13 @@ class Validated {
         return reason;
     }
 
-    // The same for a number of another type, with FitsIn<T> first.
+    // The same for a number of another type or a C string. This calls `passes`
+    // here, and not in `fails`, so that GCC sees that no null pointer gets to T.
     template <bool Hide>
-    static constexpr std::optional<std::string> first_failure_of(auto n) {
-        std::optional<std::string> reason;
-        if (fails<FitsIn<T>, Hide>(n, reason)) return reason;
-        return first_failure<Hide>(static_cast<T>(n));
+    static constexpr std::optional<std::string> first_failure_of(auto raw) {
+        using Rule = First<decltype(raw)>;
+        if (!Rule::passes(raw)) return message<Rule, Hide>(raw);
+        return first_failure<Hide>(static_cast<T>(raw));
     }
 
     // Calls visit with the type of each rule that fails and is not in Proven.
@@ -507,19 +534,18 @@ class Validated {
     static constexpr std::vector<std::string> all_failures(const T& v) {
         std::vector<std::string> reasons;
         visit_failures<Proven...>(v, [&]<typename Rule>(std::type_identity<Rule>) {
-            if (std::is_constant_evaluated()) rule_violated<Rule>();
-            else reasons.push_back(detail::failure<Rule, Hide>(v));
+            reasons.push_back(message<Rule, Hide>(v));
         });
         return reasons;
     }
 
-    // The same for a number of another type. If T cannot represent it, that is
-    // the only message, because the rules take a T.
+    // The same for a number of another type or a C string. If it cannot become a
+    // T, that is the only message, because the rules take a T.
     template <bool Hide>
-    static constexpr std::vector<std::string> all_failures_of(auto n) {
-        std::optional<std::string> reason;
-        if (fails<FitsIn<T>, Hide>(n, reason)) return {std::move(*reason)};
-        return all_failures<Hide>(static_cast<T>(n));
+    static constexpr std::vector<std::string> all_failures_of(auto raw) {
+        using Rule = First<decltype(raw)>;
+        if (!Rule::passes(raw)) return {message<Rule, Hide>(raw)};
+        return all_failures<Hide>(static_cast<T>(raw));
     }
 
     // For for_each_violation: visit takes an object of the type of the rule.
@@ -527,9 +553,10 @@ class Validated {
     static constexpr void visit_rules(const T& v, auto& visit) {
         visit_failures<Proven...>(v, [&]<typename Rule>(std::type_identity<Rule>) { visit(Rule{}); });
     }
-    static constexpr void visit_rules_of(auto n, auto& visit) {
-        if (FitsIn<T>::passes(n)) visit_rules<>(static_cast<T>(n), visit);
-        else visit(FitsIn<T>{});
+    static constexpr void visit_rules_of(auto raw, auto& visit) {
+        using Rule = First<decltype(raw)>;
+        if (Rule::passes(raw)) visit_rules<>(static_cast<T>(raw), visit);
+        else visit(Rule{});
     }
 
     // The message for text that is not a T.
@@ -542,9 +569,15 @@ class Validated {
 
 #if defined(__cpp_lib_expected)
     template <bool Hide>
-    static constexpr std::expected<Validated, std::string> check_number(auto n) {
-        if (auto reason = first_failure_of<Hide>(n)) return std::unexpected(std::move(*reason));
-        return Validated{static_cast<T>(n), already_checked{}};
+    static constexpr std::expected<Validated, std::string> check_value(T v) {
+        if (auto reason = first_failure<Hide>(v)) return std::unexpected(std::move(*reason));
+        return Validated{std::move(v), already_checked{}};
+    }
+    template <bool Hide>
+    static constexpr std::expected<Validated, std::string> check_raw(auto raw) {
+        using Rule = First<decltype(raw)>;
+        if (!Rule::passes(raw)) return std::unexpected(message<Rule, Hide>(raw));
+        return check_value<Hide>(static_cast<T>(raw));
     }
 #endif
 
@@ -567,9 +600,10 @@ public:
     // The same for a number of another type, when T is an integer. A value that
     // T cannot represent fails, and the message has the value as it came in:
     // "value 65537: expected representable in a signed 16-bit integer". Each
-    // function below has these two forms too. The second one reads `u` one
-    // time, because `u` can be a std::atomic.
-    template <detail::other_number<T> U>
+    // function below has these two forms too. The first one also takes a C string,
+    // when T is text. A null pointer fails: "value: expected not null". The second
+    // one reads `u` one time, because `u` can be a std::atomic.
+    template <detail::raw_input<T> U>
     constexpr explicit Validated(U u) : value_(checked<hides<U>>(converted<hides<U>>(+u))) {}
     template <detail::number_holder<T> U>
     constexpr explicit Validated(const U& u) : value_(checked<hides<U>>(converted<hides<U>>(+u))) {}
@@ -587,9 +621,9 @@ public:
         return std::nullopt;
     }
 
-    template <detail::other_number<T> U>
+    template <detail::raw_input<T> U>
     [[nodiscard]] static constexpr std::optional<Validated> try_from(U u) {
-        if (!FitsIn<T>::passes(+u)) return std::nullopt;
+        if (!First<U>::passes(+u)) return std::nullopt;
         return try_from(static_cast<T>(u));
     }
     template <detail::number_holder<T> U>
@@ -606,6 +640,10 @@ public:
         if (detail::read_number(text, v) != std::errc{}) return std::nullopt;
         return try_from(v);
     }
+    // A null pointer fails too: Port::parse(std::getenv("PORT")).
+    [[nodiscard]] static constexpr std::optional<Validated> parse(const char* text) requires detail::parsable<T> {
+        return text == nullptr ? std::nullopt : parse(std::string_view(text));
+    }
 
     // The reason that parse(text) fails, or std::nullopt if it does not:
     // "value \"abc\": expected a whole number". If the text is a number, this is
@@ -616,6 +654,11 @@ public:
         T v{};
         if (const std::errc error = detail::read_number(text, v); error != std::errc{}) return unreadable(text, error);
         return violation(v);
+    }
+    [[nodiscard]] static constexpr std::optional<std::string> parse_violation(const char* text)
+        requires detail::parsable<T>
+    {
+        return text == nullptr ? detail::failure<NotNull, hides<T>>(text) : parse_violation(std::string_view(text));
     }
 
     // The reason for a failure, with no exception. Runs the rules in order
@@ -628,7 +671,7 @@ public:
         return first_failure<hides<T>>(v);
     }
 
-    template <detail::other_number<T> U>
+    template <detail::raw_input<T> U>
     [[nodiscard]] static constexpr std::optional<std::string> violation(U u) { return first_failure_of<hides<U>>(+u); }
     template <detail::number_holder<T> U>
     [[nodiscard]] static constexpr std::optional<std::string> violation(const U& u) {
@@ -653,7 +696,7 @@ public:
     // each rule must be safe for a value that failed the rules before it.
     // NotNull is the exception: the rules after it do not run on a null pointer.
     [[nodiscard]] static constexpr std::vector<std::string> violations(argument v) { return all_failures<hides<T>>(v); }
-    template <detail::other_number<T> U>
+    template <detail::raw_input<T> U>
     [[nodiscard]] static constexpr std::vector<std::string> violations(U u) { return all_failures_of<hides<U>>(+u); }
     template <detail::number_holder<T> U>
     [[nodiscard]] static constexpr std::vector<std::string> violations(const U& u) {
@@ -676,10 +719,11 @@ public:
     //
     //     Quantity::for_each_violation(5000, [&](auto rule) { codes.push_back(code(rule)); });
     //
-    // If T cannot represent a number of another type, `rule` is a FitsIn<T>. It
-    // makes no message, so it also works on a failing constant at compile time.
+    // If T cannot represent a number of another type, `rule` is a FitsIn<T>. For a
+    // null C string it is a NotNull. It makes no message, so it also works on a
+    // failing constant at compile time.
     static constexpr void for_each_violation(argument v, auto&& visit) { visit_rules<>(v, visit); }
-    template <detail::other_number<T> U>
+    template <detail::raw_input<T> U>
     static constexpr void for_each_violation(U u, auto&& visit) { visit_rules_of(+u, visit); }
     template <detail::number_holder<T> U>
     static constexpr void for_each_violation(const U& u, auto&& visit) { visit_rules_of(+u, visit); }
@@ -694,23 +738,20 @@ public:
     // C++23: the value, or the reason it failed. The same checks and the same
     // text as violation().
     [[nodiscard]] static constexpr std::expected<Validated, std::string> check(T v) {
-        if (auto reason = violation(v)) return std::unexpected(std::move(*reason));
-        return Validated{std::move(v), already_checked{}};
+        return check_value<hides<T>>(std::move(v));
     }
 
-    template <detail::other_number<T> U>
+    template <detail::raw_input<T> U>
     [[nodiscard]] static constexpr std::expected<Validated, std::string> check(U u) {
-        return check_number<hides<U>>(+u);
+        return check_raw<hides<U>>(+u);
     }
     template <detail::number_holder<T> U>
     [[nodiscard]] static constexpr std::expected<Validated, std::string> check(const U& u) {
-        return check_number<hides<U>>(+u);
+        return check_raw<hides<U>>(+u);
     }
     template <detail::text_to_copy<T> U>
     [[nodiscard]] static constexpr std::expected<Validated, std::string> check(const U& u) {
-        T v = copied(u);
-        if (auto reason = first_failure<hides<U>>(v)) return std::unexpected(std::move(*reason));
-        return Validated{std::move(v), already_checked{}};
+        return check_value<hides<U>>(copied(u));
     }
 
     template <RuleFor<T>... Proven>
@@ -728,6 +769,12 @@ public:
             return std::unexpected(unreadable(text, error));
         }
         return check(v);
+    }
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> parse_check(const char* text)
+        requires detail::parsable<T>
+    {
+        if (text == nullptr) return std::unexpected(detail::failure<NotNull, hides<T>>(text));
+        return parse_check(std::string_view(text));
     }
 #endif
 

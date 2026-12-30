@@ -527,6 +527,57 @@ void test_secret_stays() {
     CHECK(Text::With<SizeAtMost<9>>::violation(password) == "value: expected of size <= 9");
 }
 
+// ---------------------------------------------------------------------------
+// 11. A null C string fails. It does not stop the program.
+// ---------------------------------------------------------------------------
+
+template <typename V, typename Pointer>
+void test_null_text() {
+    const Pointer null = nullptr;
+    const std::string reason = "value: expected not null";
+    CHECK(!V::try_from(null) && V::violation(null) == reason && V::violations(null) == std::vector{reason});
+    int rules = 0;
+    V::for_each_violation(null, [&](auto rule) { rules += std::same_as<decltype(rule), NotNull> ? 1 : 100; });
+    CHECK(rules == 1);
+    try {
+        const V value{null};
+        CHECK(false);
+    } catch (const std::invalid_argument& error) {
+        CHECK(error.what() == reason);
+    }
+#if defined(__cpp_lib_expected)
+    CHECK(V::check(null).error() == reason);
+#endif
+}
+
+template <typename V>
+void test_null_number() {
+    char* const unset = nullptr;   // what std::getenv gives for a variable that is not set
+    CHECK(!V::parse(unset) && V::parse_violation(unset) == "value: expected not null");
+#if defined(__cpp_lib_expected)
+    CHECK(V::parse_check(unset).error() == "value: expected not null");
+#endif
+}
+
+void test_null() {
+    test_null_text<Validated<std::string, NonEmpty>, const char*>();
+    test_null_text<Validated<std::string, NonEmpty>, char*>();
+    test_null_text<Validated<std::string_view, Printable>, const char*>();
+    test_null_text<Validated<std::string, Secret>, char*>();
+    test_null_number<Quantity>();
+    test_null_number<Validated<int, Secret>>();
+
+    // Any other C string works as before, also at compile time.
+    static_assert(Validated<std::string_view, NonEmpty>{"ann"} == "ann" && !Validated<std::string_view, NonEmpty>::try_from(""));
+    CHECK(Quantity::parse("250") == Quantity{250} && !Quantity::parse(""));
+#if defined(__cpp_lib_constexpr_charconv)
+    static_assert(Quantity::parse("250") && !Quantity::parse(""));
+#endif
+    char buffer[] = "ann";
+    CHECK(Validated<std::string, NonEmpty>::try_from(buffer) == "ann");
+    CHECK(Validated<std::string, NonEmpty, SizeAtMost<2>>::violations("ann") == std::vector<std::string>{"value \"ann\": expected of size <= 2"});
+}
+
 }  // namespace
 
 int main() {
@@ -540,6 +591,7 @@ int main() {
     test_durations();
     test_order_without_three_way();
     test_secret_stays();
+    test_null();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

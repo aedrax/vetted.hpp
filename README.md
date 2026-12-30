@@ -167,6 +167,10 @@ its own throws.
 must be the number: `" 250"`, `"+250"` and `"250 items"` fail. For a `double`,
 libc++ needs version 20.
 
+A null `const char*` fails like any other bad value, so
+`Port::parse(std::getenv("PORT"))` and `Name::try_from(std::getenv("USER"))` are
+safe if the variable is not set. The message is `value: expected not null`.
+
 ```cpp
 auto a = Quantity::parse_violation("abc");     // "value \"abc\": expected a whole number"
 auto b = Quantity::parse_violation("70000");   // "value \"70000\": expected representable in a signed 16-bit integer"

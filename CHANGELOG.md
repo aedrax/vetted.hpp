@@ -59,6 +59,8 @@ next version.
 
 ### Fixed
 
+- A null `const char*` fails. Before, `Port::parse(std::getenv("PORT"))` stopped
+  the program if the variable was not set, and `try_from` of a string type threw.
 - The example of `Satisfies` in the README had a lambda in the `using` line. In a
   header, such a type is a different one in each `.cc` file, and a function that
   takes it does not link. The example has a named function now. If you copied it,
