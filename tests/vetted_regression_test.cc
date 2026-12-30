@@ -508,6 +508,25 @@ static_assert(all_fail<Url>("https://", "http:///x", "https://:80", "https://use
 static_assert(all_pass<Url>("https://a", "http://a:80/x?y#z", "HTTP://user:pw@[::1]:80", "https://a/@", "https://a?x=//"));
 static_assert(all_pass<Url>("file:///x", "mailto:a@b.c", "urn:x", "httpx:x", "ftp://", "shttp:x"));   // other schemes
 
+// ---------------------------------------------------------------------------
+// 10. A conversion does not lose the rule Secret by itself
+// ---------------------------------------------------------------------------
+
+using Text = Validated<std::string, SizeAtLeast<8>>;
+using LongPassword = Password::With<SizeAtLeast<12>>;
+static_assert(!std::is_convertible_v<Password, Text> && std::is_constructible_v<Text, Password>);
+static_assert(std::is_convertible_v<LongPassword, Password> && !std::is_convertible_v<LongPassword, Text>);
+static_assert(std::is_convertible_v<Text::With<NonEmpty>, Text> && !std::is_convertible_v<Text, Password>);
+// Common gives a type without Secret here, and Both gives one with it.
+static_assert(!std::is_convertible_v<Password, Common<Password, Text>> && std::is_convertible_v<Both<Password, Text>, Password>);
+static_assert(!std::is_convertible_v<Validated<int, Named<Secret, "x">, Positive>, Validated<int, Positive>>);
+
+void test_secret_stays() {
+    const Password password{"hunter2hunter2"};
+    CHECK(Text{password}.get() == "hunter2hunter2" && Text::try_from(password).has_value());
+    CHECK(Text::With<SizeAtMost<9>>::violation(password) == "value: expected of size <= 9");
+}
+
 }  // namespace
 
 int main() {
@@ -520,6 +539,7 @@ int main() {
     test_character();
     test_durations();
     test_order_without_three_way();
+    test_secret_stays();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

@@ -35,6 +35,8 @@ next version.
 - Clang warns about a reference from `get()` on a temporary, if you keep the
   reference. GCC did before.
 - A `char` in a message prints as a character: `value 'x'` was `value 120`.
+- A type with the rule `Secret` does not convert by itself to a type without it.
+  It did in 0.6.1, and the other type printed the value. Write `Text{password}`.
 
 ### Added
 

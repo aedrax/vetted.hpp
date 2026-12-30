@@ -109,9 +109,10 @@ namespace vetted {
 //
 // Between two Validated types with the same T, the rule lists decide the
 // conversion. If every rule of the target is in the source, conversion is
-// implicit and free: a GiftQuantity is accepted wherever a Quantity is. If
-// not, it is explicit (Validated{other} or try_from(other)) and runs only the
-// rules the source did not already prove.
+// implicit and runs no check: a GiftQuantity is accepted wherever a Quantity is.
+// If not, it is explicit (Validated{other} or try_from(other)) and runs only the
+// rules the source did not already prove. It is explicit too if it loses the
+// rule Secret.
 //
 // When T is an integer, a number of another type must be representable in T.
 // Quantity::try_from(65537) is std::nullopt. It is not a Quantity of 1, which
@@ -407,6 +408,12 @@ class Validated {
 
     // True if NotNull is in the list of rules.
     static constexpr bool not_null = one_of<NotNull, Rules...>;
+
+    // True if a Validated<T, Proven...> converts by itself: it has every rule of
+    // this type, and the value does not lose the rule Secret.
+    template <typename... Proven>
+    static constexpr bool widens =
+        (one_of<Rules, Proven...> && ...) && (hides<T> || !detail::is_secret<Validated<T, Proven...>>);
 
     // True if T is a class, and the rule Secret is not in the list.
     static constexpr bool open_class = std::is_class_v<T> && !hides<T>;
@@ -733,13 +740,14 @@ public:
     // nothing to check. Implicit, so the narrower type is accepted wherever
     // the wider one is. Takes the other value by value, so an rvalue is moved.
     template <RuleFor<T>... Proven>
-        requires (one_of<Rules, Proven...> && ...)
+        requires (widens<Proven...>)
     constexpr Validated(Validated<T, Proven...> other) : value_(std::move(other.value_)) {}
 
-    // Narrowing: the other type lacks some of our rules. Explicit, like the
-    // constructor from a raw T, and runs only the rules it lacks.
+    // Narrowing: the other type lacks some of our rules, or it is a secret and
+    // this type is not. Explicit, like the constructor from a raw T, and runs
+    // only the rules it lacks.
     template <RuleFor<T>... Proven>
-        requires (!(one_of<Rules, Proven...> && ...))
+        requires (!widens<Proven...>)
     constexpr explicit Validated(Validated<T, Proven...> other)
         : value_(checked_beyond<Proven...>(std::move(other.value_))) {}
 
@@ -1241,9 +1249,10 @@ constexpr bool detail::is_secret<Named<Rule, Description>> = detail::is_secret<R
 
 // Passes always. The error messages of a type with this rule do not show the
 // value: "value: expected of size >= 8". For passwords, tokens and keys. `<<`
-// and std::format do not compile for it, and get() gives the value. It hides
-// the value and not the rules, so put a rule that holds a secret, such
-// as an InVar over a list of tokens, in Named.
+// and std::format do not compile for it, and get() gives the value. A conversion
+// to a type without this rule is explicit. A function that takes a std::string
+// still accepts it. It hides the value and not the rules, so put a rule that
+// holds a secret, such as an InVar over a list of tokens, in Named.
 struct Secret {
     static constexpr bool passes(const auto&) { return true; }
     static std::string requirement() { return "a secret"; }

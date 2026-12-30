@@ -84,9 +84,10 @@ using GiftQuantity = Quantity::With<AtMost<5>>;
 Between two `Validated` types with the same `T`, the rule lists decide the
 conversion:
 
-- Widening is implicit and free. Every `Quantity` rule is in the
-  `GiftQuantity` list, so a `GiftQuantity` converts to a `Quantity` with no
-  check. A function that takes a `Quantity` accepts a `GiftQuantity`.
+- Widening is implicit and runs no check. Every `Quantity` rule is in the
+  `GiftQuantity` list, so a `GiftQuantity` converts to a `Quantity`. A function
+  that takes a `Quantity` accepts a `GiftQuantity`. If the source has the rule
+  `Secret` and the target does not, the conversion is explicit.
 - Narrowing is explicit, and runs only the rules the source did not prove.
   `GiftQuantity{quantity}` throws if `AtMost<5>` fails.
   `GiftQuantity::try_from(quantity)` returns `nullopt`.
@@ -410,6 +411,11 @@ not show the value, and neither do the messages of a type that a value of it
 converts to. `<<` and `std::format` do not compile for it. `get()` gives the
 value. It hides the value and not the rules, so put a rule that holds a secret
 in `Named`: `Named<InVar<api_keys>, "a known key">`.
+
+A type with `Secret` does not convert by itself to a type without it, because
+that one prints. Write `Text{password}` if you want that. It does convert to its
+`T`, so a function that takes a `std::string` or a `std::string_view` accepts a
+password. Do not log in such a function, or let it take the `Password` type.
 
 `Each` says which element failed, from 0:
 `element 2: value 300: expected >= 0 and <= 100`. Inside `AllOf`, `AnyOf`, `Not`
