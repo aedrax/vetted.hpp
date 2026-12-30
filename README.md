@@ -582,6 +582,57 @@ compile with either one. Write `password.get()` if you must print it.
 For the {fmt} library, pass `name.get()`, or write an `fmt::formatter`. With
 `<fmt/ranges.h>` and no formatter, text prints as a list of characters.
 
+### Does it work with GoogleTest?
+
+Yes. `EXPECT_EQ(quantity, 5)` and `EXPECT_EQ(name, "ann")` compile and print the
+value. For a container, pass `scores.get()`, also to a matcher:
+
+```cpp
+EXPECT_THAT(scores.get(), testing::ElementsAre(90, 75));
+```
+
+Without `get()`, `ElementsAre` and `Each` do not compile, because GoogleTest reads
+`value_type` as the type of an element, and here it is `T`. Catch2 and doctest work
+too.
+
+### Can I read a command line option with CLI11?
+
+Yes, with a function. `add_option` alone needs a default constructor and `>>`:
+
+```cpp
+Port port{8080};
+app.add_option_function<std::string>("--port", [&](const std::string& text) {
+    if (auto reason = Port::parse_violation(text)) throw CLI::ValidationError("--port", *reason);
+    port = *Port::parse(text);
+});
+// --port 0 gives: --port: value 0: expected a port number 1..65535
+```
+
+### Does it work with C++20 modules?
+
+Yes, as a header. In a module of your own, put the `#include` after `module;` and
+export your types:
+
+```cpp
+module;
+#include <string>
+#include <vetted.hpp>
+export module shop;
+
+export using Quantity = vetted::Validated<int, vetted::Positive, vetted::AtMost<1000>>;
+export using Name     = vetted::Validated<std::string, vetted::NonEmpty>;
+
+export namespace vetted {   // for name == "ann", name < other and name + "!"
+using vetted::operator==;
+using vetted::operator<=>;
+using vetted::operator+;
+}
+```
+
+In a file that imports `shop`, put each `#include` before the `import`. GCC 15
+needs that. `import "vetted.hpp";` works too, if your build makes a header unit of
+it. There is no module `vetted`.
+
 ### Can I pass a validated string to a function that takes a `std::string_view`?
 
 Yes. A `Validated<std::string, ...>` converts to `const std::string&` and to
