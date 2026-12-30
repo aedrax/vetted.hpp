@@ -51,6 +51,7 @@ next version.
 - A `float` compares with a `double` limit as a `float`. So `AtMost<0.8>` accepts
   `0.8f`, and `In<0.1>` accepts `0.1f`. In the same way, `GreaterThan<0.8>` and
   `NotIn<0.1>` now reject them.
+- `Between<100, 0>` and `SizeBetween<10, 5>` do not compile. No value passes them.
 - Every type is in an inline namespace with the version: `vetted::v0_7_0`. Your
   code still writes `vetted::`. But a forward declaration of a type in
   `namespace vetted` no longer works, so include the header. A function that takes

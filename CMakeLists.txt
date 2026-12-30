@@ -111,7 +111,8 @@ if(VETTED_BUILD_TESTS)
     endforeach()
     add_test(NAME vetted_fast_math_error
         COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target vetted_fast_math_error)
-    set_tests_properties(vetted_fast_math_error PROPERTIES PASS_REGULAR_EXPRESSION "removes the rule Finite")
+    set_tests_properties(vetted_fast_math_error PROPERTIES
+        PASS_REGULAR_EXPRESSION "removes the rule Finite" RESOURCE_LOCK build)
     if(NOT MSVC)
         # The flag that the message asks for gives the check back.
         add_executable(vetted_fast_math_test tests/vetted_fast_math_test.cc)
@@ -120,6 +121,21 @@ if(VETTED_BUILD_TESTS)
         target_compile_options(vetted_fast_math_test PRIVATE ${VETTED_FAST_MATH_FLAGS} -fno-finite-math-only)
         add_test(NAME vetted_fast_math_test COMMAND vetted_fast_math_test)
     endif()
+
+    # Limits in the wrong order must stop the build.
+    add_executable(vetted_reversed_limits_test tests/vetted_reversed_limits_test.cc)
+    target_link_libraries(vetted_reversed_limits_test PRIVATE vetted::vetted)
+    add_test(NAME vetted_reversed_limits_test COMMAND vetted_reversed_limits_test)
+    foreach(limits BETWEEN SIZE_BETWEEN)
+        set(target vetted_reversed_${limits}_error)
+        add_library(${target} OBJECT EXCLUDE_FROM_ALL tests/vetted_reversed_limits_test.cc)
+        target_link_libraries(${target} PRIVATE vetted::vetted)
+        target_compile_definitions(${target} PRIVATE REVERSED_${limits})
+        add_test(NAME ${target}
+            COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target ${target})
+        set_tests_properties(${target} PROPERTIES
+            PASS_REGULAR_EXPRESSION "is more than the second" RESOURCE_LOCK build)
+    endforeach()
 
     add_test(NAME check_version COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_version.cmake)
     # The test checks that the version macros in the header match project().

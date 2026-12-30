@@ -1389,9 +1389,22 @@ struct In {
 // Rules built from other rules
 // ---------------------------------------------------------------------------
 
+namespace detail {
+
+// False for Between<100, 0> and SizeBetween<10, 5>, because no value passes. Two
+// limits that do not compare at compile time are true.
+template <typename... Rules>
+constexpr bool in_order = true;
+template <auto Lo, auto Hi>
+    requires (integers<decltype(Lo), decltype(Hi)> || requires { typename std::bool_constant<(Lo <= Hi)>; })
+constexpr bool in_order<AtLeast<Lo>, AtMost<Hi>> = at_most(Lo, Hi);
+
+}  // namespace detail
+
 // Passes only if every listed rule passes. Template parameters are rule types.
 template <typename... Rules>
 struct AllOf {
+    static_assert(detail::in_order<Rules...>, "no size passes: the first limit of SizeBetween is more than the second");
     static constexpr bool passes(const auto& v) { return (Rules::passes(v) && ...); }
     static std::string requirement() {
         std::string s;
@@ -1473,6 +1486,7 @@ using NotIn = Not<In<Values...>>;
 // checks and the messages are the same as for the general templates.
 template <auto Lo, auto Hi>
 struct AllOf<AtLeast<Lo>, AtMost<Hi>> {
+    static_assert(detail::in_order<AtLeast<Lo>, AtMost<Hi>>, "no value passes: the first limit of Between is more than the second");
     static constexpr auto min = Lo;
     static constexpr auto max = Hi;
     static constexpr bool passes(const auto& v) { return AtLeast<Lo>::passes(v) && AtMost<Hi>::passes(v); }
@@ -1521,6 +1535,9 @@ struct SizeAtMost {
     static constexpr bool passes(const auto& c) { return std::size(c) <= N; }
     static std::string requirement() { return "of size <= " + detail::to_text(N); }
 };
+
+template <std::size_t Lo, std::size_t Hi>
+constexpr bool detail::in_order<SizeAtLeast<Lo>, SizeAtMost<Hi>> = Lo <= Hi;
 
 template <std::size_t Lo, std::size_t Hi>
 using SizeBetween = AllOf<SizeAtLeast<Lo>, SizeAtMost<Hi>>;

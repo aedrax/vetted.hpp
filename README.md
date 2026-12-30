@@ -476,7 +476,7 @@ cmake -S . -B build -DDEMO_COMPILE_ERROR=ON && cmake --build build
 | `include/vetted.hpp` | The whole library. Everything is in `namespace vetted`. |
 | `examples/domain.hpp` | The example's types: `Quantity`, `ChunkSize`, `ShippingDays`, ... one line each, plus structs of them |
 | `examples/main.cc` | The call chain before and after, the parsing boundary, and the demo |
-| `tests/` | The tests: messages, readable rules, text, pointers and parsing, the version, past bugs, a program of two files, and builds with `-fno-exceptions` and `-ffast-math` |
+| `tests/` | The tests: messages, readable rules, text, pointers and parsing, the version, past bugs, a program of two files, builds with `-fno-exceptions` and `-ffast-math`, and limits in the wrong order |
 | `docs/` | Rules in depth, a schema from the rules, validated types in structs, JSON, the safety and performance notes, and how to make a release |
 | `packaging/`, `conanfile.py` | The vcpkg port and the Conan recipe |
 | `CHANGELOG.md` | The changes in each release |
@@ -630,8 +630,9 @@ the variable changes. See
 ### What if two rules contradict each other?
 
 The type compiles, and nothing passes. `Validated<int, Positive, AtMost<0>>`
-rejects every value. The library does not check that a rule list is
-satisfiable, so test each type with at least one value that passes.
+rejects every value. The library finds only limits in the wrong order in one rule:
+`Between<100, 0>` and `SizeBetween<10, 5>` do not compile. So test each type with
+at least one value that passes.
 
 ### What does it cost at runtime?
 

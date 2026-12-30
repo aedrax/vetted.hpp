@@ -761,6 +761,33 @@ void test_rule_text() {
     CHECK(StartsWith<"https://">::requirement() == R"(starting with "https://")");
 }
 
+// ---------------------------------------------------------------------------
+// 17. Between needs its limits in order. vetted_reversed_limits_test.cc has the
+//     types that do not compile. These do, and code still finds the two limits.
+// ---------------------------------------------------------------------------
+
+struct Version {   // the operators do not work at compile time
+    int number;
+    constexpr bool operator==(const Version&) const = default;
+    bool operator<=(const Version& other) const { return number <= other.number; }
+    bool operator>=(const Version& other) const { return number >= other.number; }
+};
+
+template <typename Rule>
+constexpr int limits = 0;
+template <auto Lo, auto Hi>
+constexpr int limits<Between<Lo, Hi>> = 1;
+template <std::size_t Lo, std::size_t Hi>
+constexpr int limits<SizeBetween<Lo, Hi>> = 2;
+static_assert(limits<Between<1, 2>> == 1 && limits<SizeBetween<1, 2>> == 2 && limits<AllOf<Positive, AtMost<2>>> == 0);
+
+static_assert(Between<0, 0>::passes(0) && Between<-1, 5u>::passes(-1) && Between<0, 0.5>::passes(0.5) && SizeBetween<3, 3>::passes(std::string_view("abc")));
+static_assert(Between<0.8, 0.8f>::passes(0.8) && Between<0.8f, 0.8>::passes(0.8f));
+
+void test_limits() {
+    CHECK(Between<Version{2}, Version{4}>::passes(Version{3}) && !Between<Version{2}, Version{4}>::passes(Version{5}));
+}
+
 }  // namespace
 
 int main() {
@@ -779,6 +806,7 @@ int main() {
     test_float_limits();
     test_print_to();
     test_rule_text();
+    test_limits();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
