@@ -55,6 +55,9 @@ next version.
 - A `float` compares with a `double` limit as a `float`. So `AtMost<0.8>` accepts
   `0.8f`, and `In<0.1>` accepts `0.1f`. In the same way, `GreaterThan<0.8>` and
   `NotIn<0.1>` now reject them.
+- A whole number and a floating-point number compare by value. So
+  `Validated<float, AtMost<INT_MAX>>` rejects 2147483648. Before, the limit was rounded
+  up to it.
 - `Between<100, 0>` and `SizeBetween<10, 5>` do not compile. No value passes them.
 - A rule that does not fit `T` is an error at the `using` line, and not at the first
   use: `Validated<std::string, Positive>`. So declare the operators of a type of your
@@ -107,6 +110,9 @@ next version.
   0.8. Before, it said `value 0.8: expected <= 0.8`, because the limit is a `double`,
   and `0.8f` is a little more. The header also gives no warning now if one of the
   value and the limit is a whole number: `Validated<float, AtMost<1000>>`.
+- A validated number in a list is checked as the number that it holds. Before,
+  `Each<AtMost<0.8>>` rejected a `Validated<float>` of 0.8, and `Each<Finite>` over a
+  list of `Validated<double>` compiled with `-ffast-math`.
 - A null `const char*` fails. Before, `Port::parse(std::getenv("PORT"))` stopped
   the program if the variable was not set, and `try_from` of a string type threw. The
   same applies to a `std::filesystem::path`, to a class of your own that takes a

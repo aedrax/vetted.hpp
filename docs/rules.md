@@ -34,8 +34,9 @@ struct AtMost {
 `v` and `Max` can have different types. With the built-in operators,
 `-1 >= sizeof(Header)` is true, because -1 converts to a large unsigned
 number. And `0.8f <= 0.8` is false, because the nearest `float` to 0.8 is a little
-more. The rules in the toolbox compare integers by value, and round a
-floating-point bound to the type of `v`. They use `detail::at_least`, `at_most`,
+more. The rules in the toolbox round a floating-point bound to the type of a
+floating-point `v`, and compare all other numbers by value. So a `float` of
+2147483648 is not `<= 2147483647`. They use `detail::at_least`, `at_most`,
 `less_than`, `greater_than` and `equal`. Use those in a rule of your own that
 takes a parameter.
 

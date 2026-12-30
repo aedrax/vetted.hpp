@@ -148,10 +148,17 @@ concept RuleFor = requires(T v) {
 template <typename Rule>
 void rule_violated() {}
 
+template <typename T, RuleFor<T>... Rules>
+class Validated;
 struct NotNull;
 struct Secret;
 
 namespace detail {
+
+template <typename V>
+constexpr bool is_validated = false;
+template <typename T, RuleFor<T>... Rules>
+constexpr bool is_validated<Validated<T, Rules...>> = true;
 
 template <typename It>
 constexpr bool is_utf8(It it, It end);
@@ -255,7 +262,7 @@ constexpr bool is_secret<Combinator<Rules...>> = (is_secret<Rules> || ...);
 // when the library has it: 1e9 prints as "1e+09" and 0.1 as "0.1", not as
 // "1000000000.000000" and "0.100000". Other numbers use std::to_string.
 // Integers print the same either way, and std::to_string also accepts a bool, or
-// a type that converts to a number (a Validated<int>, for example). A char prints
+// a type that converts to a number. A Validated prints as its T. A char prints
 // as a character: 'x'. An int8_t and a uint8_t are other types, and print as
 // numbers. An enum class prints as its number, because C++20 cannot read the name
 // of an enumerator. Text prints in quotes, and a null pointer as "null". A
@@ -267,7 +274,9 @@ std::string to_text(const V& v) {
         return std::format("{}", v);
     }
 #endif
-    if constexpr (std::is_null_pointer_v<V>) {
+    if constexpr (is_validated<V>) {
+        return to_text(v.get());
+    } else if constexpr (std::is_null_pointer_v<V>) {
         return "null";
     } else if constexpr (std::is_same_v<V, char>) {
         return quoted({&v, 1}, 1, '\'');
@@ -296,6 +305,8 @@ template <typename T>
 std::string describe_value(const T& v) {
     if constexpr (detail::is_secret<T>) {
         return "value";
+    } else if constexpr (detail::is_validated<T>) {
+        return describe_value(v.get());
     } else if constexpr (detail::text<T>) {
         return "value " + detail::quoted(std::string_view(v), detail::shown_bytes);
     } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::duration<T>) {
@@ -336,9 +347,6 @@ inline constexpr std::size_t shown_elements = 10;
 template <typename Rule, typename... Others>
 constexpr bool one_of = (std::is_same_v<Rule, Others> || ...);
 
-template <typename T, RuleFor<T>... Rules>
-class Validated;
-
 template <std::integral U>
 struct FitsIn;
 
@@ -350,11 +358,6 @@ concept number = !std::is_class_v<N> && requires(N n) { n * 1; };
 
 template <typename T, RuleFor<T>... Rules>
 void takes_validated(const Validated<T, Rules...>&);
-
-template <typename V>
-constexpr bool is_validated = false;
-template <typename T, RuleFor<T>... Rules>
-constexpr bool is_validated<Validated<T, Rules...>> = true;
 
 template <typename T, RuleFor<T>... Rules>
 constexpr bool is_secret<Validated<T, Rules...>> = (is_secret<Rules> || ...);
@@ -1211,60 +1214,106 @@ namespace detail {
 //
 // The parameter 0.8 is a double, and a float cannot hold it: 0.8f is a little
 // more. So AtMost<0.8> would reject 0.8f. Two floating-point numbers compare
-// after `b` is rounded to the type of `a`. Everything else compares as the
-// operator does.
+// after `b` is rounded to the type of `a`.
+//
+// An integer and a floating-point number compare by value too. The operators round
+// the integer first, so 2147483648.0f <= 2147483647 is true.
+//
+// A Validated<double> in a list compares as a double. Everything else compares as
+// the operator does.
 template <typename A, typename B>
 concept integers = requires(const A& a, const B& b) {
     requires std::integral<decltype(+a)> && std::integral<decltype(+b)>;
 };
+template <typename V>
+constexpr const V& bare(const V& v) { return v; }
+template <typename T, RuleFor<T>... Rules>
+constexpr const T& bare(const Validated<T, Rules...>& v) { return v.get(); }
+template <typename V>
+using bare_type = std::remove_cvref_t<decltype(bare(std::declval<const V&>()))>;
 template <typename A, typename B>
-concept floats = std::is_arithmetic_v<A> && std::is_arithmetic_v<B> && (std::floating_point<A> || std::floating_point<B>);
+concept floats = std::is_arithmetic_v<bare_type<A>> && std::is_arithmetic_v<bare_type<B>> &&
+                 (std::floating_point<bare_type<A>> || std::floating_point<bare_type<B>>);
 
-// A number in the type that the operators use for one of its type and an Other.
-// The cast says that this is on purpose, so the compiler does not warn.
-template <typename Other, typename N>
-constexpr std::common_type_t<Other, N> wide(N n) { return static_cast<std::common_type_t<Other, N>>(n); }
+// Two numbers of one type that compare as the values that they stand for.
+template <std::floating_point F>
+struct numbers {
+    F a, b;
+    constexpr numbers reversed() const { return {b, a}; }
+};
 
-// The same for b, rounded to an A first if both have a floating-point type. A
-// bound that is too large for A stays as it is. That cast is undefined behavior.
-template <typename A, typename B>
-constexpr std::common_type_t<A, B> rounded(B b) {
-    if constexpr (std::floating_point<A> && std::floating_point<B>) {
-        constexpr auto most = wide<B>((std::numeric_limits<A>::max)());
-        if (wide<A>(b) >= -most && wide<A>(b) <= most) return wide<B>(static_cast<A>(b));
-    }
-    return wide<A>(b);
+// b is rounded to an A if that is the smaller type. A bound that is too large for A
+// stays as it is. That cast is undefined behavior.
+template <std::floating_point A, std::floating_point B>
+constexpr numbers<std::common_type_t<A, B>> comparable(A a, B b) {
+    using F = std::common_type_t<A, B>;
+    constexpr F most = static_cast<F>((std::numeric_limits<A>::max)());
+    if (static_cast<F>(b) >= -most && static_cast<F>(b) <= most) return {static_cast<F>(a), static_cast<F>(static_cast<A>(b))};
+    return {static_cast<F>(a), static_cast<F>(b)};
 }
+template <std::integral I, std::floating_point F>
+constexpr numbers<F> comparable(I i, F f) {
+    if constexpr (std::numeric_limits<I>::digits > std::numeric_limits<F>::digits) {
+        constexpr I exact = I{1} << std::numeric_limits<F>::digits;   // an F holds each integer up to this one
+        bool fits = i <= exact;
+        if constexpr (std::is_signed_v<I>) fits = fits && i >= -exact;
+        if (!fits) {
+            // Compare with the whole part of f, as an integer. `end` is one more than
+            // the largest I. It is a power of two, so it is exact.
+            using D = std::common_type_t<F, double>;
+            constexpr D first = static_cast<D>((std::numeric_limits<I>::min)());
+            constexpr D end   = static_cast<D>((std::numeric_limits<I>::max)() / 2 + 1) * 2;
+            const D d = static_cast<D>(f);
+            if (!(d >= first && d < end)) return {0, f};   // f is outside of the range of I, or NaN
+            const I whole = static_cast<I>(f);
+            if (i != whole) return {static_cast<F>(i < whole ? -1 : 1), 0};
+            return {static_cast<F>(whole), f};
+        }
+    }
+    return {static_cast<F>(i), f};
+}
+template <std::floating_point F, std::integral I>
+constexpr numbers<F> comparable(F f, I i) { return comparable(i, f).reversed(); }
 
 template <typename A, typename B>
 constexpr bool equal(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_equal(+a, +b);
-    else if constexpr (floats<A, B>) return wide<B>(a) == rounded<A>(b);
-    else return a == b;
+    else if constexpr (floats<A, B>) {
+        const auto n = comparable(bare(a), bare(b));
+        return n.a == n.b;
+    } else return a == b;
 }
 template <typename A, typename B>
 constexpr bool less_than(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_less(+a, +b);
-    else if constexpr (floats<A, B>) return wide<B>(a) < rounded<A>(b);
-    else return a < b;
+    else if constexpr (floats<A, B>) {
+        const auto n = comparable(bare(a), bare(b));
+        return n.a < n.b;
+    } else return a < b;
 }
 template <typename A, typename B>
 constexpr bool greater_than(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_greater(+a, +b);
-    else if constexpr (floats<A, B>) return wide<B>(a) > rounded<A>(b);
-    else return a > b;
+    else if constexpr (floats<A, B>) {
+        const auto n = comparable(bare(a), bare(b));
+        return n.a > n.b;
+    } else return a > b;
 }
 template <typename A, typename B>
 constexpr bool at_most(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_less_equal(+a, +b);
-    else if constexpr (floats<A, B>) return wide<B>(a) <= rounded<A>(b);
-    else return a <= b;
+    else if constexpr (floats<A, B>) {
+        const auto n = comparable(bare(a), bare(b));
+        return n.a <= n.b;
+    } else return a <= b;
 }
 template <typename A, typename B>
 constexpr bool at_least(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_greater_equal(+a, +b);
-    else if constexpr (floats<A, B>) return wide<B>(a) >= rounded<A>(b);
-    else return a >= b;
+    else if constexpr (floats<A, B>) {
+        const auto n = comparable(bare(a), bare(b));
+        return n.a >= n.b;
+    } else return a >= b;
 }
 
 // False for a class that has no definition yet. A variable and not a `requires`,
@@ -1324,6 +1373,10 @@ template <typename P>
 concept has_null = !testable<P> || has_equal<P, std::nullptr_t>;
 template <typename C>
 concept has_bytes = has_elements<C> && requires(const C& c) { static_cast<unsigned char>(*std::begin(c)); };
+template <typename V>
+concept bare_number = number<bare_type<V>>;
+template <typename V>
+concept bit_field = std::integral<bare_type<V>> && sizeof(bare_type<V>) <= sizeof(unsigned long long);
 template <typename V>
 concept has_difference = requires(V& v) { v - v == 0; };
 
@@ -1446,8 +1499,8 @@ using Aligned = MultipleOf<N>;
 template <std::size_t N>
 struct FitsInBits {
     static constexpr std::size_t bits = N;
-    static constexpr bool passes(auto v)
-        requires std::integral<decltype(v)> && (sizeof(v) <= sizeof(unsigned long long)) {
+    static constexpr bool passes(detail::bit_field auto value) {
+        const auto v = detail::bare(value);
         if constexpr (N >= std::numeric_limits<unsigned long long>::digits) {
             // The upper bound 2^N is wider than `unsigned long long`, so every
             // non-negative value fits. Only the sign check matters. A shift by
@@ -1467,7 +1520,7 @@ struct FitsInBits {
 // whole number in range. Validated runs this rule on a number that is not a T.
 template <std::integral U>
 struct FitsIn {
-    static constexpr bool passes(detail::number auto v) { return detail::representable<U>(v); }
+    static constexpr bool passes(detail::bare_number auto v) { return detail::representable<U>(detail::bare(v)); }
     static std::string requirement() {
         return std::string("representable in ") + (std::is_signed_v<U> ? "a signed " : "an unsigned ") +
                std::to_string(std::numeric_limits<U>::digits + std::is_signed_v<U>) + "-bit integer";
@@ -1501,7 +1554,7 @@ struct HasBits {
 struct Finite {
     static constexpr bool passes(detail::has_difference auto v) {
 #if (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__) || defined(_M_FP_FAST)
-        static_assert(!std::is_floating_point_v<decltype(v)>,
+        static_assert(!std::is_floating_point_v<detail::bare_type<decltype(v)>>,
                       "the compiler removes the rule Finite with -ffast-math: add -fno-finite-math-only after it");
 #endif
         return v == v && v - v == 0;
@@ -2286,8 +2339,8 @@ using BetweenVar = AllOf<AtLeastVar<Lo>, AtMostVar<Hi>>;
 // The runtime counterpart of FitsInBits<N>. A negative Bits passes nothing.
 template <auto& Bits>
 struct FitsInBitsVar {
-    static constexpr bool passes(auto v)
-        requires std::integral<decltype(v)> && (sizeof(v) <= sizeof(unsigned long long)) {
+    static constexpr bool passes(detail::bit_field auto value) {
+        const auto v = detail::bare(value);
         const auto n = detail::current(Bits);
         constexpr auto d = std::numeric_limits<unsigned long long>::digits;
         if (std::cmp_less(n, 0)) return false;

@@ -756,6 +756,33 @@ void test_float_limits() {
     CHECK(Validated<std::vector<float>, Each<Between<0.0, 0.8>>>::try_from({0.0f, 0.8f}));
 }
 
+// An integer and a floating-point number compare by value. The operators round the
+// integer first, so a float of INT_MAX + 1 was <= INT_MAX, and the cast to an int
+// after the check was undefined behavior.
+constexpr int int_max = std::numeric_limits<int>::max();
+constexpr int64_t two53 = int64_t{1} << 53;
+using Pixels = Validated<float, Between<0, int_max>>;
+static_assert(!Pixels::try_from(2147483648.0f) && Pixels::try_from(2147483520.0f) && Pixels::try_from(0.5f) && !Pixels::try_from(-0.5f));
+static_assert(!Validated<int64_t, AtMost<9007199254740992.0>>::try_from(two53 + 1) && Validated<int64_t, AtMost<9007199254740992.0>>::try_from(two53));
+static_assert(Validated<float, LessThan<16777217>>::try_from(16777216.0f) && !Validated<float, In<16777217>>::try_from(16777216.0f));
+static_assert(GreaterThan<-1e300>::passes(std::numeric_limits<int64_t>::min()) && !AtLeast<0.5>::passes(uint64_t{0}) && AtLeast<0.5>::passes(uint64_t{1}));
+static_assert(NotIn<int_max>::passes(2147483648.0f) && LessThan<std::numeric_limits<uint64_t>::max()>::passes(1e19) && !AtMost<std::numeric_limits<uint64_t>::max()>::passes(18446744073709551616.0));
+
+// A validated number in a list is the number that it holds.
+using Ratio = Validated<float, Finite>;
+using Third = Validated<double>;
+using Count = Validated<int, NonNegative>;
+void test_validated_numbers() {
+    CHECK(Validated<std::vector<Ratio>, Each<AtMost<0.8>>, Each<In<0.1, 0.8>>>::try_from({Ratio{0.8f}, Ratio{0.1f}}));
+    const auto reason = Validated<std::vector<Third>, Each<AtMost<int_max>>>::violation({Third{2147483648.5}});
+    CHECK(reason && reason->starts_with("element 0: value 2147483648.5") && reason->ends_with(": expected <= 2147483647"));
+    CHECK(!Validated<std::vector<Third>, Each<Finite>>::try_from({Third{std::numeric_limits<double>::quiet_NaN()}}));
+    CHECK(Validated<std::vector<Count>, Each<FitsIn<int8_t>>, Each<FitsInBits<7>>>::try_from({Count{127}}));
+    CHECK((Validated<std::vector<Count>, Each<FitsIn<int8_t>>>::violation({Count{5}, Count{128}}) ==
+           "element 1: value 128: expected representable in a signed 8-bit integer"));
+    CHECK((Validated<std::vector<Validated<char>>, Each<In<'a'>>>::violation({Validated<char>{'b'}}) == "element 0: value 'b': expected one of {'a'}"));
+}
+
 // ---------------------------------------------------------------------------
 // 15. GoogleTest does not print a secret. It calls PrintTo if it finds one.
 // ---------------------------------------------------------------------------
@@ -955,6 +982,7 @@ int main() {
     test_limits();
     test_parts();
     test_recursive();
+    test_validated_numbers();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
