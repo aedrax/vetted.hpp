@@ -10,22 +10,36 @@ nlohmann/json reads a type through `adl_serializer`. One specialization covers
 every `Validated` type:
 
 ```cpp
+#include <ranges>
+
 #include <nlohmann/json.hpp>
 #include <vetted.hpp>
+
+// Throws if T cannot hold a number in j. get<int16_t>() does not check: it cuts
+// 70000 down to 4464, and reads `true` as 1, also in a list or a map.
+template <typename T>
+void check_numbers(const nlohmann::json& j) {
+    if constexpr (std::is_enum_v<T>) {
+        if (j.is_number()) check_numbers<std::underlying_type_t<T>>(j);   // it can be text too
+    } else if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
+        using Number = vetted::Validated<T>;   // no rules, so it checks only the range
+        if (j.is_number_unsigned())   Number{j.get<std::uint64_t>()};
+        else if (j.is_number_float()) Number{j.get<double>()};
+        else                          Number{j.get<std::int64_t>()};   // throws if j is not a number
+    } else if constexpr (requires { typename T::mapped_type; }) {
+        if (j.is_object()) for (const auto& value : j) check_numbers<typename T::mapped_type>(value);
+    } else if constexpr (std::ranges::range<T>) {
+        if (j.is_array()) for (const auto& value : j) check_numbers<std::ranges::range_value_t<T>>(value);
+    }
+}
 
 template <typename T, vetted::RuleFor<T>... Rules>
 struct nlohmann::adl_serializer<vetted::Validated<T, Rules...>> {
     using Value = vetted::Validated<T, Rules...>;
 
     static Value from_json(const json& j) {
-        if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
-            // The number as it is in the text. get<int16_t>() cuts 70000 down to 4464.
-            if (j.is_number_unsigned()) return Value{j.get<std::uint64_t>()};
-            if (j.is_number_float())    return Value{j.get<double>()};
-            return Value{j.get<std::int64_t>()};
-        } else {
-            return Value{j.get<T>()};
-        }
+        check_numbers<T>(j);
+        return Value{j.get<T>()};
     }
 
     static void to_json(json& j, const Value& value) { j = value.get(); }
@@ -36,9 +50,12 @@ struct nlohmann::adl_serializer<vetted::Validated<T, Rules...>> {
 its own exception if the field has the wrong type or is missing. Both come from
 `std::exception`.
 
-The first part is important. `j.get<int16_t>()` does not check the range, so
-70000 becomes 4464 before a rule can see it. The adapter gives the full number
-to `Validated`, and that rejects it.
+`check_numbers` is important. Without it, 70000 becomes 4464 before a rule can see
+it. It looks at a number, an `enum class`, a list, and a map with text as the key,
+at any depth. It does not look into a struct of your own, a `std::pair`, a
+`std::tuple`, or a map with another key. Give those `Validated` members. A
+`float` rounds, and a number that is too large becomes infinity, so give it the
+rule `Finite`.
 
 ## One field, a list, and writing
 
