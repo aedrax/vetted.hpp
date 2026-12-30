@@ -62,7 +62,9 @@ void read_slice(const Slice& slice) {
 }
 ```
 
-A `Validated` field in a struct with `__attribute__((packed))` packs correctly on Clang. GCC may
-refuse to under-align it, because the type has a user-provided constructor
-and is not a POD. GCC then warns "ignoring packed attribute because of
-unpacked non-POD field". A raw wire struct avoids this.
+Do not put a `Validated` field in a packed struct. GCC and Clang ignore
+`__attribute__((packed))` for it, because the type has a constructor and is not a POD.
+So the struct is larger than the wire format. GCC warns about that, and Clang does
+with `-Wall`. `#pragma pack` does pack it, but then `get()` returns a reference that is
+not aligned, and a read through it is undefined behavior. Use a raw wire struct, as
+above.
