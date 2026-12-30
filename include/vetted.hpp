@@ -171,13 +171,14 @@ template <> inline constexpr bool is_character<char8_t> = true;
 // False if C++ changes a V that goes to a function with a parameter P, such as a long, an
 // unsigned or a double to an int. The function then checks another number than the one that
 // Validated keeps. A character can change its sign, because the functions in <cctype> take
-// an unsigned char, and those in <cwctype> a wint_t.
+// an unsigned char, and those in <cwctype> a wint_t. An enum with no type after its name
+// is not checked, because C++ does not say which numbers it has.
 template <typename V, typename P>
 constexpr bool keeps = true;
 template <std::integral V, std::integral P>
 constexpr bool keeps<V, P> =
     (std::numeric_limits<V>::digits <= std::numeric_limits<P>::digits && (std::is_unsigned_v<V> || std::is_signed_v<P>)) ||
-    ((is_character<V> || is_character<P>) && sizeof(V) <= sizeof(P) && !std::is_same_v<P, bool>);
+    ((is_character<V> || (is_character<P> && sizeof(V) == 1)) && sizeof(V) <= sizeof(P) && !std::is_same_v<P, bool>);
 template <std::integral V, std::floating_point P>
 constexpr bool keeps<V, P> = std::numeric_limits<V>::digits <= std::numeric_limits<P>::digits;
 template <std::floating_point V, std::integral P>
@@ -186,11 +187,14 @@ template <std::floating_point V, std::floating_point P>
 constexpr bool keeps<V, P> = std::numeric_limits<V>::digits <= std::numeric_limits<P>::digits;
 template <typename V, typename P>
     requires std::is_enum_v<V>
-constexpr bool keeps<V, P> = keeps<std::underlying_type_t<V>, P> || requires(const V& v) { P{v}; };
+constexpr bool keeps<V, P> = keeps<std::underlying_type_t<V>, P> || !requires { V{0}; };
 
 // For a function with one parameter: true if it takes a V, and gets the whole value.
+// Call this and the functions like it with `detail::` in front. Without that, the compiler
+// also looks for the name in the namespace of each class in the type of the argument, and
+// for that it needs the definition of the class.
 template <typename V, typename P>
-concept goes_to = keeps<typename held<V>::type, P> && (unknown<V, P> || std::is_convertible_v<V, P>);
+concept goes_to = keeps<std::remove_cv_t<typename held<V>::type>, P> && (unknown<V, P> || std::is_convertible_v<V, P>);
 template <typename V, typename R, typename P>
 std::bool_constant<goes_to<V, std::remove_cvref_t<P>>> takes(R (*)(P));
 template <typename V, typename F, typename R, typename P>
@@ -199,7 +203,7 @@ std::bool_constant<goes_to<V, std::remove_cvref_t<P>>> takes(R (F::*)(P) const);
 // True if Rule::passes is one function that does not take the whole V. False for a
 // template, such as passes(auto v), because its parameter has the type of the value.
 template <typename Rule, typename V>
-concept cuts = requires { requires !decltype(takes<V>(&Rule::passes))::value; };
+concept cuts = requires { requires !decltype(detail::takes<V>(&Rule::passes))::value; };
 
 }  // namespace detail
 
@@ -234,7 +238,7 @@ namespace detail {
 template <typename T, RuleFor<T>... Rules>
 void takes_any_validated(const Validated<T, Rules...>&);
 template <typename V>
-constexpr bool is_validated = requires(const V& v) { takes_any_validated(v); };
+constexpr bool is_validated = requires(const V& v) { detail::takes_any_validated(v); };
 template <typename T, RuleFor<T>... Rules>
 struct held<Validated<T, Rules...>> {
     using type = T;
@@ -354,7 +358,7 @@ constexpr bool is_secret<Combinator<Rules...>> = (is_secret<Rules> || ...);
 template <typename T, RuleFor<T>... Rules>
 std::bool_constant<(is_secret<Rules> || ...)> secret_in(const Validated<T, Rules...>&);
 template <typename V>
-constexpr bool has_secret = requires(const V& v) { requires decltype(secret_in(v))::value; };
+constexpr bool has_secret = requires(const V& v) { requires decltype(detail::secret_in(v))::value; };
 
 // A value as text, for the error messages. Floating point uses std::format
 // when the library has it: 1e9 prints as "1e+09" and 0.1 as "0.1", not as
@@ -515,7 +519,7 @@ concept other_number = !std::is_class_v<U> && reads_as_number<U, T>;
 // in this group, because its rules decide that conversion.
 template <typename U, typename T>
 concept number_holder =
-    std::is_class_v<U> && !requires(const U& u) { takes_validated<T>(u); } && reads_as_number<U, T>;
+    std::is_class_v<U> && !requires(const U& u) { detail::takes_validated<T>(u); } && reads_as_number<U, T>;
 
 // A C string, when T is a class that takes one: a std::string, a std::wstring, a
 // std::filesystem::path, and so on. It can be null: std::getenv gives that for a
@@ -559,7 +563,7 @@ struct first_rule<T, C*> {
 template <typename U, typename T>
 concept wrong_input =
     (std::is_same_v<T, bool> && !std::is_same_v<U, T> && std::convertible_to<const U&, T> &&
-     !reads_as_number<U, T> && !requires(const U& u) { takes_validated<T>(u); }) ||
+     !reads_as_number<U, T> && !requires(const U& u) { detail::takes_validated<T>(u); }) ||
     (any_text<T> && (std::is_null_pointer_v<U> || (number<U> && !std::convertible_to<const U&, T>)));
 
 // A Validated whose value converts to T: a std::shared_ptr<Account> for a
@@ -574,7 +578,7 @@ concept holds_related = is_validated<U> && std::convertible_to<const typename U:
 // Secret. A Validated with the same T is not in this group, as for a number_holder.
 template <typename U, typename T>
 concept other_value =
-    !reads_as_number<U, T> && !wrong_input<U, T> && !requires(const U& u) { takes_validated<T>(u); } &&
+    !reads_as_number<U, T> && !wrong_input<U, T> && !requires(const U& u) { detail::takes_validated<T>(u); } &&
     (std::convertible_to<const U&, T> ? is_validated<U>
                                       : holds_related<U, T> ||
                                             (text<T> && text<U> && std::constructible_from<T, std::string_view>));
@@ -1211,7 +1215,7 @@ constexpr bool compares_with_a_value<std::expected<U, E>> = true;
 // compares as the Validated, and two ways to compare are ambiguous.
 template <typename U, typename T>
 concept other_operand =
-    !requires(const U& u) { takes_any_validated(u); } && (std::same_as<U, T> || (!compares_with_a_value<U> && !compares_with_a_value<T>));
+    !requires(const U& u) { detail::takes_any_validated(u); } && (std::same_as<U, T> || (!compares_with_a_value<U> && !compares_with_a_value<T>));
 
 // Puts two values in order as std::pair does: with <=> if they have it, and
 // with < if they do not. Many classes from before C++20 have only <.
@@ -1717,18 +1721,30 @@ struct AnyOf;
 
 namespace detail {
 
+// False for a rule that has no definition yet. A variable and not a concept, because
+// GCC stops when the result of a concept changes later in the file.
+template <typename Rule>
+constexpr bool is_defined = requires { sizeof(Rule); };
+
 // True if every rule takes a V. The rules use it as `const fits<Rule> auto& v`,
 // because GCC 11 and 12 can crash on a `requires fits<decltype(v), Rule>`.
+template <typename Rule, typename V>
+concept takes_value = !is_defined<Rule> || (!cuts<Rule, V> && requires(const V& v) { Rule::passes(v); });
 template <typename V, typename... Rules>
-concept fits = (!cuts<Rules, V> && ...) && (unknown<V> || requires(const V& v) { (void(Rules::passes(v)), ...); });
+concept fits = unknown<V> || (takes_value<Rules, V> && ...);
+
+// False if a rule inside another rule gets only a part of a V. The `using` line did not test
+// that for an `unknown` V, or if the rule had no definition there.
+template <typename V, typename... Rules>
+constexpr bool gets_whole = (!cuts<Rules, std::remove_cvref_t<V>> && ...);
 
 // The same for the function or the lambda of a Satisfies. Always true for a lambda with
 // an `auto` parameter: a test would compile its body here, and the body can need a type
 // that is defined later in the file.
 template <typename V, auto Predicate>
 concept fits_predicate =
-    !requires { requires !decltype(takes<V>(Predicate))::value; } &&
-    !requires { requires !decltype(takes<V>(&std::remove_cv_t<decltype(Predicate)>::operator()))::value; };
+    !requires { requires !decltype(detail::takes<V>(Predicate))::value; } &&
+    !requires { requires !decltype(detail::takes<V>(&std::remove_cv_t<decltype(Predicate)>::operator()))::value; };
 
 // The word that joins the parts of a rule in its message.
 enum class joined_by { nothing, and_, or_ };
@@ -1756,7 +1772,10 @@ std::string part(bool parentheses = joiner<Rule> != joined_by::nothing) {
 template <typename... Rules>
 struct AllOf {
     static_assert(detail::in_order<Rules...>, "no size passes: the first limit of SizeBetween is more than the second");
-    static constexpr bool passes(const detail::fits<Rules...> auto& v) { return (Rules::passes(v) && ...); }
+    static constexpr bool passes(const detail::fits<Rules...> auto& v) {
+        static_assert(detail::gets_whole<decltype(v), Rules...>, "The parameter of Rule::passes is too small for the value");
+        return (Rules::passes(v) && ...);
+    }
     static std::string requirement() {
         std::string s;
         ((s += (s.empty() ? "" : " and ") +
@@ -1768,7 +1787,10 @@ struct AllOf {
 // Passes if at least one listed rule passes.
 template <typename... Rules>
 struct AnyOf {
-    static constexpr bool passes(const detail::fits<Rules...> auto& v) { return (Rules::passes(v) || ...); }
+    static constexpr bool passes(const detail::fits<Rules...> auto& v) {
+        static_assert(detail::gets_whole<decltype(v), Rules...>, "The parameter of Rule::passes is too small for the value");
+        return (Rules::passes(v) || ...);
+    }
     static std::string requirement() {
         std::string s;
         ((s += (s.empty() ? "" : ", or ") + Rules::requirement()), ...);
@@ -1779,7 +1801,10 @@ struct AnyOf {
 // Passes if the wrapped rule fails.
 template <typename Rule>
 struct Not {
-    static constexpr bool passes(const detail::fits<Rule> auto& v) { return !Rule::passes(v); }
+    static constexpr bool passes(const detail::fits<Rule> auto& v) {
+        static_assert(detail::gets_whole<decltype(v), Rule>, "The parameter of Rule::passes is too small for the value");
+        return !Rule::passes(v);
+    }
     static std::string requirement() { return "not " + detail::part<Rule>(); }
 };
 
@@ -1789,7 +1814,10 @@ struct Not {
 template <typename Rule, fixed_string Description>
 struct Named {
     static constexpr std::string_view description = Description.view();
-    static constexpr bool passes(const detail::fits<Rule> auto& v) { return Rule::passes(v); }
+    static constexpr bool passes(const detail::fits<Rule> auto& v) {
+        static_assert(detail::gets_whole<decltype(v), Rule>, "The parameter of Rule::passes is too small for the value");
+        return Rule::passes(v);
+    }
     static std::string requirement() { return Description.data; }
 };
 
@@ -1914,8 +1942,7 @@ template <typename Rule>
 struct Each {
     static constexpr bool passes(const detail::elements_fit<Rule> auto& c) {
         for (const auto& element : c) {
-            static_assert(!detail::cuts<Rule, std::remove_cvref_t<decltype(element)>>,
-                          "The parameter of Rule::passes is too small for an element");
+            static_assert(detail::gets_whole<decltype(element), Rule>, "The parameter of Rule::passes is too small for the value");
             if (!Rule::passes(element)) return false;
         }
         return true;

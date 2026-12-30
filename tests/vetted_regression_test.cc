@@ -1023,6 +1023,10 @@ static_assert(!fit<LargeId, SmallInt> && fit<Weekday, SmallInt> && fit<Paint, Sm
 static_assert(!fit<int, Satisfies<is_big, "> 5">> && fit<uint16_t, Satisfies<is_big, "> 5">>);
 static_assert(!fit<double, Satisfies<is_big_float, "> 5">> && fit<float, Satisfies<is_big_float, "> 5">>);
 static_assert(!fit<std::u32string, Each<Satisfies<is_letter, "a letter">>>);
+constexpr bool is_ascii(char32_t c) { return c < 128; }
+static_assert(!fit<int, Satisfies<is_ascii, "ASCII">> && fit<unsigned, Satisfies<is_ascii, "ASCII">> && fit<char, Satisfies<is_ascii, "ASCII">>);
+constexpr bool is_dark(uint8_t n) { return n > 0; }
+static_assert(fit<Paint, Satisfies<is_dark, "dark">> && !fit<LargeId, Satisfies<is_dark, "dark">>);
 // A struct that inherits from a Validated compares with no warning about two ways.
 struct Email : Validated<std::string, NonEmpty> { using Validated::Validated; };
 static_assert(std::totally_ordered<Email> && std::totally_ordered_with<Email, std::string>);
@@ -1134,6 +1138,70 @@ const int* begin(const List& list) { return list.items; }
 const int* end(const List& list) { return list.items + 2; }
 }  // namespace lib
 
+// A function or a rule that names a type with a Table in it. The compiler must not look
+// into that type, because Table has no definition yet.
+struct Table;
+using Tables = std::map<std::string, Table>;
+bool is_short(const Tables& tables);
+struct IsShort {
+    static bool passes(const Tables& tables);
+    static std::string requirement() { return "short"; }
+};
+struct Table {
+    std::shared_ptr<Validated<Tables, Satisfies<is_short, "short">>> by_function;
+    std::shared_ptr<Validated<Tables, IsShort, Not<Not<IsShort>>, Satisfies<[](const Tables& tables) { return !tables.contains(""); }, "no empty key">>> by_rule;
+};
+bool is_short(const Tables& tables) { return tables.size() < 2; }
+bool IsShort::passes(const Tables& tables) { return is_short(tables); }
+template <typename T> struct Slot { T value; };
+struct Texture;   // it never gets a definition here
+using TextureSlot = Validated<Slot<Texture>*, NotNull>;
+[[maybe_unused]] bool in_use(Slot<Texture>* slot) { return TextureSlot::try_from(slot).has_value(); }
+[[maybe_unused]] Validated<Slot<Texture>*> widened(const TextureSlot& slot) { return slot; }
+
+// A rule that comes later in the file, inside another rule.
+struct IsPrime;
+using ZeroOrPrime = Validated<int, AnyOf<In<0>, IsPrime>, Not<Not<AnyOf<IsPrime, In<0>>>>>;
+using Primes = Validated<std::vector<int>, Each<Named<IsPrime, "a prime">>>;
+struct IsPrime {
+    static bool passes(int n) { return n == 2 || n == 3 || n == 5; }
+    static std::string requirement() { return "a prime"; }
+};
+
+// A rule that needs the definition of the element type, inside another rule.
+template <typename T>
+struct FitsPage {
+    static_assert(sizeof(T) <= 4096);
+    static bool passes(const std::vector<T>& list) { return list.size() < 2; }
+    static std::string requirement() { return "of one page"; }
+};
+struct Page {
+    int number = 0;
+    std::shared_ptr<Validated<std::vector<Page>, Named<FitsPage<Page>, "one page">, Not<Not<FitsPage<Page>>>, AnyOf<FitsPage<Page>, NonEmpty>>> parts;
+};
+
+// A rule whose result is a bool only in a condition.
+struct HasNegative {
+    static std::optional<int> passes(const std::vector<int>& list) {
+        for (int n : list) if (n < 0) return n;
+        return std::nullopt;
+    }
+    static std::string requirement() { return "with a negative number"; }
+};
+
+// A rule for a node and everything under it. The rule uses itself.
+struct Branch { int size; std::vector<Branch> parts; };
+struct Sized {
+    static constexpr bool passes(const auto& branch) { return branch.size > 0 && Each<Sized>::passes(branch.parts); }
+    static std::string requirement() { return "sized"; }
+};
+// A rule whose result is a reference to its parameter.
+struct NotZero {
+    static constexpr const long& passes(const long& n) { return n; }
+    static std::string requirement() { return "not zero"; }
+};
+static_assert(Validated<int, Not<Not<NotZero>>>::try_from(5) && !Validated<int, AllOf<NotZero, Positive>>::try_from(0));
+
 // A template with no definition yet.
 template <typename T> struct LaterBox;
 struct Boxes { std::shared_ptr<Validated<std::vector<LaterBox<int>>, Each<LessThan<5>>>> list; };
@@ -1157,6 +1225,18 @@ void test_recursive() {
     CHECK(decltype(Boxes::list)::element_type::try_from({LaterBox<int>{4}}) && !decltype(Boxes::list)::element_type::try_from({LaterBox<int>{5}}));
     CHECK(value_of(Validated<std::shared_ptr<Tree<int>>, NotNull>{std::make_shared<Tree<int>>(Tree<int>{4, {}, {}})}) == 4);
     CHECK(!Stack<int>{}.filled() && Stack<int>{{1}}.filled());
+    const Tables one{{"a", Table{}}}, two_tables{{"a", Table{}}, {"b", Table{}}};
+    CHECK(decltype(Table::by_function)::element_type::try_from(one) && !decltype(Table::by_function)::element_type::try_from(two_tables));
+    CHECK(decltype(Table::by_rule)::element_type::try_from(one) && !decltype(Table::by_rule)::element_type::try_from(two_tables));
+    using Parts = decltype(Page::parts)::element_type;
+    CHECK(Parts::try_from(std::vector<Page>(1)) && !Parts::try_from(std::vector<Page>(2)));
+    using NoNegative = Validated<std::vector<int>, Not<HasNegative>, AllOf<Not<HasNegative>, NonEmpty>>;
+    CHECK(NoNegative::try_from({1, 2}) && !NoNegative::try_from({1, -2}));
+    using AnyNegative = Validated<std::vector<std::vector<int>>, Each<HasNegative>, Each<AnyOf<HasNegative, Not<NonEmpty>>>>;
+    CHECK(AnyNegative::try_from({{1, -2}}) && !AnyNegative::try_from({{1, 2}}));
+    using Tree = Validated<Branch, Named<Sized, "sized">, Not<Not<Sized>>, AnyOf<Sized, AllOf<Sized>>>;
+    CHECK(Tree::try_from(Branch{1, {Branch{2, {}}}}) && !Tree::try_from(Branch{1, {Branch{0, {}}}}));
+    CHECK(ZeroOrPrime::try_from(5) && !ZeroOrPrime::try_from(4) && Primes::try_from({2, 3}) && !Primes::try_from({2, 4}));
     using Positives = Validated<lib::List, Each<Positive>>;
     CHECK(Positives::try_from(lib::List{{1, 2}}) && !Positives::try_from(lib::List{{1, 0}}));
     using Queue = Validated<std::forward_list<int>, NonEmpty>;
