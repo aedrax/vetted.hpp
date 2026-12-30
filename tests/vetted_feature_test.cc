@@ -43,7 +43,10 @@ template class vetted::Validated<std::vector<int>, vetted::NonEmpty>;
 // Types with a text of their own for the messages.
 namespace shop {
 
-struct Size { int width, height; };
+struct Size {
+    int width, height;
+    friend bool operator==(const Size&, const Size&) = default;
+};
 inline std::string describe_value(const Size& size) {
     return "size " + std::to_string(size.width) + "x" + std::to_string(size.height);
 }
@@ -580,6 +583,29 @@ void test_time_limit() {
     CHECK(Timeout::violation(6s) == "value 6000ms: expected <= 5000ms" && Timeout::violation(0s) == "value 0ms: expected > 0ms");
 }
 
+// A limit that is a date, or a class of your own.
+struct Version {
+    int number;
+    auto operator<=>(const Version&) const = default;
+};
+const std::chrono::sys_days launch{std::chrono::days{20000}};
+const std::chrono::year_month_day launch_date{launch};
+const std::chrono::steady_clock::time_point started{1s};
+const std::vector<shop::Size> formats{{3, 2}, {4, 3}};
+
+void test_limit_with_no_number() {
+    CHECK((Validated<Version, AtMost<Version{5}>>::violation(Version{9}) == "value: expected <= (no text)"));
+    CHECK((Validated<Version, In<Version{1}, Version{2}>>::violation(Version{9}) == "value: expected one of {(no text) (no text)}"));
+    CHECK(Validated<shop::Size, InVar<formats>>::violation(shop::Size{1, 1}) == "size 1x1: expected one of {size 3x2 size 4x3}");
+    using Uptime = Validated<std::chrono::steady_clock::time_point, AtLeastVar<started>>;   // has no date
+    CHECK(Uptime::violation(std::chrono::steady_clock::time_point{}) == "value: expected >= (no text)");
+    using OrderDay = Validated<std::chrono::sys_days, AtLeastVar<launch>>;
+    using OrderDate = Validated<std::chrono::year_month_day, AtLeastVar<launch_date>>;
+    for (const auto& reason : {OrderDay::violation(std::chrono::sys_days{}), OrderDate::violation(std::chrono::sys_days{})}) {
+        CHECK(reason == "value 1970-01-01: expected >= 2024-10-04" || reason == "value: expected >= (no text)");   // GCC 12 has no std::format
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 12. NotBlank
 // ---------------------------------------------------------------------------
@@ -692,6 +718,7 @@ int main() {
     test_tag();
     test_own_text();
     test_time_limit();
+    test_limit_with_no_number();
     test_not_blank();
     test_related();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));

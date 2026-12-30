@@ -133,6 +133,8 @@ next version.
   the mask is signed.
 - `Utf8` does not compile for a `std::wstring` or a list of `int`. Before, it cut each
   element down to one byte. It does compile for a `const char*` now.
+- The message of a rule compiles if its limit is a date or a class of your own. Before,
+  only `try_from` did: `AtLeastVar<launch_day>`, `AtMost<Version{5}>`.
 - The header compiles in C++23 after code that defines a macro `check`, such as
   Unreal Engine. There, write `(Quantity::check)(v)`.
 - The example of `Satisfies` in the README had a lambda in the `using` line. In a

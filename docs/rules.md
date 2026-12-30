@@ -414,8 +414,9 @@ The error message prints the value when it is a number, and quotes it when it
 is text (`std::string`, `std::string_view`). A `char` prints as a character, `'x'`,
 and an `int8_t` or `uint8_t` as a number. An `enum class` prints as its
 number, because C++20 cannot read the name of an enumerator. A `std::chrono`
-duration prints with its unit: `value 6000ms: expected <= 5s`. For a struct, a
-container or a pointer, the message says only "value".
+duration prints with its unit: `value 6000ms: expected <= 5s`. A date prints if the
+standard library has `std::format`: `value 1970-01-01: expected >= 2024-10-04`. For a
+struct, a container or a pointer, the message says only "value".
 
 To print a type of your own, write a function `describe_value` for it, in the
 namespace of the type. The message starts with the text that it returns:
@@ -479,8 +480,9 @@ or `Named`, the message is about the whole container.
 The values in a rule print the same way: `one of {0 2}` for
 `In<Color::kRed, Color::kBlue>`, and `one of {"debug" "info"}` for an `InVar`
 over a container of strings. Use `Named` to give the names of an enum:
-`Named<In<Color::kRed, Color::kBlue>, "red or blue">`. An `InVar` over a
-container of structs needs `Named` too, because a struct has no text.
+`Named<In<Color::kRed, Color::kBlue>, "red or blue">`. A limit of a class of your own
+prints with its `describe_value`. Without one, the message says `<= (no text)`, so use
+`Named` there too.
 
 A floating-point value prints with `std::format("{}", v)` when the standard
 library defines `__cpp_lib_format`: `0.1` prints as `0.1`, and `1e9` as

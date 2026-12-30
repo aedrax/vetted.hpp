@@ -152,6 +152,8 @@ template <typename T, RuleFor<T>... Rules>
 class Validated;
 struct NotNull;
 struct Secret;
+template <typename T>
+std::string describe_value(const T& v);
 
 namespace detail {
 
@@ -251,6 +253,17 @@ std::string unit() {
     else return "[" + std::to_string(Num) + "/" + std::to_string(Den) + "]s";
 }
 
+// A std::chrono::time_point or a calendar type, such as a year_month_day, that
+// std::format prints. This finds them by their members, as for a duration.
+#if defined(__cpp_lib_format)
+template <typename V>
+concept date = std::is_trivially_copyable_v<V> && std::is_default_constructible_v<std::formatter<V, char>> &&
+               (requires(const V& v) { v.time_since_epoch(); } || requires(const V& v) { { v.ok() } -> std::same_as<bool>; });
+#else
+template <typename V>
+concept date = false;
+#endif
+
 // True for Secret, for a combinator that has it, and for a Validated type
 // that has it.
 template <typename Rule>
@@ -266,7 +279,8 @@ constexpr bool is_secret<Combinator<Rules...>> = (is_secret<Rules> || ...);
 // as a character: 'x'. An int8_t and a uint8_t are other types, and print as
 // numbers. An enum class prints as its number, because C++20 cannot read the name
 // of an enumerator. Text prints in quotes, and a null pointer as "null". A
-// duration prints as its count and its unit: "1500ms".
+// duration prints as its count and its unit: "1500ms". A class of your own prints with
+// its describe_value, without the word "value". If it has none, "(no text)".
 template <typename V>
 std::string to_text(const V& v) {
 #if defined(__cpp_lib_format)
@@ -289,8 +303,16 @@ std::string to_text(const V& v) {
         return std::to_string(static_cast<std::underlying_type_t<V>>(v));
     } else if constexpr (duration<V>) {
         return to_text(v.count()) + unit<V::period::num, V::period::den>();
-    } else {
+    } else if constexpr (requires { std::to_string(v); }) {
         return std::to_string(v);
+#if defined(__cpp_lib_format)
+    } else if constexpr (date<V>) {
+        return std::format("{}", v);
+#endif
+    } else {
+        const std::string text = describe_value(v);
+        if (text == "value") return "(no text)";
+        return text.starts_with("value ") ? text.substr(6) : text;
     }
 }
 
@@ -309,7 +331,7 @@ std::string describe_value(const T& v) {
         return describe_value(v.get());
     } else if constexpr (detail::text<T>) {
         return "value " + detail::quoted(std::string_view(v), detail::shown_bytes);
-    } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::duration<T>) {
+    } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::duration<T> || detail::date<T>) {
         return "value " + detail::to_text(v);
     } else {
         return "value";
