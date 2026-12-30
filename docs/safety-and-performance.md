@@ -28,6 +28,24 @@ runs once. If the old code already validated only at the boundary, there is
 nothing to remove. The reason to use this is safety. The speed is a side
 effect.
 
+## A conversion copies the value
+
+A conversion from one `Validated` type to another runs no check if the rules
+allow it, but it makes a new value. For a number that costs nothing. A string or
+a vector is copied, also for a `const Name&` parameter:
+
+```cpp
+using Name      = Validated<std::string, NonEmpty>;
+using ShortName = Name::With<SizeAtMost<20>>;
+
+void greet(const Name& name);
+greet(short_name);              // makes a Name: one copy of the string
+greet(std::move(short_name));   // moves the string
+```
+
+If that matters, let the function take the type that you have, or a template
+parameter.
+
 ## A rule promises exactly what it says
 
 An early version of the example had `FileOffset = Validated<int64_t, AtLeast<0>>`

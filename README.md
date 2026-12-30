@@ -351,7 +351,8 @@ using GiftQuantity = Quantity::With<AtMost<5>>;   // gift wrap for at most 5 ite
 ```
 
 A `GiftQuantity` is accepted wherever a `Quantity` is, with no conversion
-written and no re-check, because its rules include every `Quantity` rule.
+written and no re-check, because its rules include every `Quantity` rule. The
+conversion makes a new value, so [a string is copied](docs/safety-and-performance.md#a-conversion-copies-the-value).
 The other direction is explicit, like construction from a raw value, and runs
 only the rule a `Quantity` did not already prove:
 
@@ -410,8 +411,8 @@ using PromoQuantity = Either<GiftQuantity, PairQuantity>;    // all of one list,
 
 | | Rules | Conversions |
 |---|---|---|
-| `Both<A, B>` | every rule of both, no duplicates | widens to `A` and to `B` for free |
-| `Common<A, B>` | only the rules both have | `A` and `B` widen to it for free |
+| `Both<A, B>` | every rule of both, no duplicates | widens to `A` and to `B` with no check |
+| `Common<A, B>` | only the rules both have | `A` and `B` widen to it with no check |
 | `Either<A, B>` | one `AnyOf` rule | explicit only. See [docs/rules.md](docs/rules.md). |
 
 ## Limits

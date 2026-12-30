@@ -2094,9 +2094,9 @@ struct Satisfies {
 // same T. Each is named by what a value has to do:
 //
 //   Both<A, B, ...>    every rule of every type, duplicates removed. Narrower
-//                      than each of them, so it widens to each one for free.
+//                      than each of them, so it widens to each one with no check.
 //   Common<A, B, ...>  only the rules every type has. Wider than each of
-//                      them, so each one widens to it for free.
+//                      them, so each one widens to it with no check.
 //   Either<A, B, ...>  all the rules of at least one type. One AnyOf rule.
 //
 // Rules are matched by type, as for widening. Either makes a new rule type,

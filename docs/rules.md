@@ -135,11 +135,11 @@ using PromoQuantity = Either<GiftQuantity, PairQuantity>;
 
 - `Both` keeps every rule of every type, in order of first appearance, with
   duplicates removed. The result is narrower than each input, so it widens
-  to each one for free. A `GiftPair` goes wherever a `GiftQuantity`, a
+  to each one with no check. A `GiftPair` goes wherever a `GiftQuantity`, a
   `PairQuantity` or a `Quantity` goes.
 - `Common` keeps only the rules every type has, in the order of the first
-  type. The result is wider than each input, so each one widens to it for
-  free. `Common<GiftQuantity, PairQuantity>` is `Quantity` exactly.
+  type. The result is wider than each input, so each one widens to it with no
+  check. `Common<GiftQuantity, PairQuantity>` is `Quantity` exactly.
 - `Either` makes one `AnyOf` rule from the full rule lists. A value passes
   if it passes all the rules of at least one type.
 
@@ -262,7 +262,7 @@ Four things to know:
   time as usual.
 - **Refinement and widening work as for any rule.** `AtMostVar<stock_on_hand>`
   is one type wherever it is spelled, so `InStockQuantity` widens to
-  `Quantity` for free.
+  `Quantity` with no check.
 - **A schema generator cannot read the bound.** The bound is not a
   constant, so a `Var` rule gives no `static constexpr` member. Code that
   walks the rules of a type (see [schema.md](schema.md)) finds nothing to
