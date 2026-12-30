@@ -92,6 +92,9 @@ next version.
 - An explicit conversion works for every two types whose values convert: a
   `Validated<std::string, ...>` to a `Validated<std::filesystem::path, ...>`. It runs
   the rules.
+- A type whose `T` is an `enum class` takes an integer: `KnownCarrier::try_from(raw)`.
+  The integer must be representable in the underlying type. A cast makes 1 of 257 for a
+  `uint8_t`.
 - The rule `NotBlank` rejects text that is empty or has only spaces, tabs and
   newlines.
 - The rule `Tag<"name">` makes two types with the same rules different, so a width

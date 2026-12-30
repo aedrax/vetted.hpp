@@ -124,7 +124,8 @@ inline namespace v0_7_0 {
 //
 // When T is an integer, a number of another type must be representable in T.
 // Quantity::try_from(65537) is std::nullopt. It is not a Quantity of 1, which
-// is what 65537 becomes when it is cut down to an int16_t.
+// is what 65537 becomes when it is cut down to an int16_t. When T is an enum class,
+// an integer must be representable in its underlying type.
 //
 // A moved-from Validated carries no proof. It holds whatever T leaves behind,
 // so a moved-from Validated<std::string, NonEmpty> can be empty. Assign to it
@@ -484,13 +485,24 @@ concept c_string = std::is_class_v<T> && std::is_pointer_v<U> && is_character<st
 template <typename T>
 concept any_text = text<T> || requires { typename T::traits_type; typename T::value_type; };
 
-// What becomes a T after one rule of its own, and the rule: a number must be
-// representable in T, and a C string must not be null.
+// An integer, when T is an enum with a fixed underlying type, such as an enum class.
+// The braces do not allow an enum without one: there, a cast of a number that is too
+// large is undefined behavior.
 template <typename U, typename T>
-concept raw_input = other_number<U, T> || c_string<U, T>;
+concept enum_number = std::is_enum_v<T> && std::integral<U> && !std::same_as<U, bool> && requires { T{0}; };
+
+// What becomes a T after one rule of its own, and the rule: a number must be
+// representable in T, or in the underlying type of an enum. A C string must not be null.
+template <typename U, typename T>
+concept raw_input = other_number<U, T> || c_string<U, T> || enum_number<U, T>;
 template <typename T, typename U>
 struct first_rule {
     using type = FitsIn<T>;
+};
+template <typename T, std::integral U>
+    requires std::is_enum_v<T>
+struct first_rule<T, U> {
+    using type = FitsIn<std::underlying_type_t<T>>;
 };
 template <typename T, typename C>
 struct first_rule<T, C*> {
@@ -796,7 +808,7 @@ public:
     // Takes T by value and moves it, so T can be a std::unique_ptr.
     constexpr explicit Validated(T v) : value_(checked<hides<T>>(std::move(v))) {}
 
-    // The same for a number of another type, when T is an integer. A value that
+    // The same for a number of another type, when T is an integer or an enum. A value that
     // T cannot represent fails, and the message has the value as it came in:
     // "value 65537: expected representable in a signed 16-bit integer". Each
     // function below has these two forms too. The first one also takes a C string,

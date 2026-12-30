@@ -161,6 +161,39 @@ void test_not_representable() {
 }
 
 // ---------------------------------------------------------------------------
+// 1, for an enum class: an integer is not cut down to fit either.
+// ---------------------------------------------------------------------------
+
+enum class Carrier : uint8_t { post = 1, courier = 2 };
+enum class Offset : int16_t {};
+enum Weekday : unsigned char { monday, tuesday };
+enum NoFixedType { zero_, one_ };
+using KnownCarrier = Validated<Carrier, In<Carrier::post, Carrier::courier>>;
+static_assert(KnownCarrier::try_from(1) == Carrier::post && KnownCarrier::try_from(uint64_t{2}) == Carrier::courier);
+static_assert(!KnownCarrier::try_from(257) && !KnownCarrier::try_from(-255) && !KnownCarrier::try_from(3) && KnownCarrier{1} == Carrier::post);
+static_assert(Any<Offset>::try_from(-1) == Offset{-1} && !Any<Offset>::try_from(65535) && Any<Weekday>::try_from(1) == tuesday && !Any<Weekday>::try_from(256));
+// Only an integer, and only if a cast of each value is defined.
+template <typename V, typename U>
+constexpr bool takes_raw = std::is_constructible_v<V, U> && requires(const U& u) { V::try_from(u); V::violation(u); V::violations(u); };
+static_assert(takes_raw<KnownCarrier, Carrier> && takes_raw<KnownCarrier, char> && !takes_raw<KnownCarrier, bool> && !takes_raw<KnownCarrier, double>);
+static_assert(!takes_raw<KnownCarrier, Weekday> && !takes_raw<KnownCarrier, const char*> && !takes_raw<Any<NoFixedType>, int>);
+static_assert(!std::is_convertible_v<int, KnownCarrier>);   // explicit, as for each raw value
+
+void test_enum() {
+    CHECK(KnownCarrier::violation(257) == "value 257: expected representable in an unsigned 8-bit integer");
+    CHECK(KnownCarrier::violation(7) == "value 7: expected one of {1 2}" && KnownCarrier::violation(2) == std::nullopt);
+    CHECK(KnownCarrier::violations(-1).size() == 1 && KnownCarrier::violations(7).size() == 1);
+    int visits = 0;
+    KnownCarrier::for_each_violation(257, [&]<typename Rule>(Rule) { visits += std::is_same_v<Rule, FitsIn<uint8_t>>; });
+    KnownCarrier::for_each_violation(7, [&]<typename Rule>(Rule) { visits += std::is_same_v<Rule, In<Carrier::post, Carrier::courier>>; });
+    CHECK(visits == 2);
+    CHECK(thrown([] { return KnownCarrier{257}; }) == "value 257: expected representable in an unsigned 8-bit integer");
+#if defined(__cpp_lib_expected)
+    CHECK(KnownCarrier::check(2) == Carrier::courier && KnownCarrier::check(7).error() == "value 7: expected one of {1 2}");
+#endif
+}
+
+// ---------------------------------------------------------------------------
 // 2. A value and a rule parameter of different types compare by value.
 // ---------------------------------------------------------------------------
 
@@ -1027,6 +1060,7 @@ void test_recursive() {
 
 int main() {
     test_not_representable();
+    test_enum();
     test_mixed_types();
     test_read_out();
     test_moves();

@@ -204,6 +204,16 @@ auto reason   = Quantity::violation(raw);   // "value 65537: expected representa
 auto percent  = Percent::try_from(3.99);    // nullopt, not 3
 ```
 
+An `enum class` takes an integer in the same way. List the values that you know:
+
+```cpp
+enum class Carrier : uint8_t { post = 1, courier = 2 };
+using KnownCarrier = Validated<Carrier, In<Carrier::post, Carrier::courier>>;
+
+auto carrier = KnownCarrier::try_from(257);   // nullopt. A cast makes Carrier::post of it.
+auto reason  = KnownCarrier::violation(7);    // "value 7: expected one of {1 2}"
+```
+
 The message is safe to log. In text, control characters, line separators and the
 characters that change the text direction are escaped. Text over 100 bytes is cut,
 and a type with the rule `Secret` does not show its value:
