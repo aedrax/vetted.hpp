@@ -106,6 +106,9 @@ Things to know before you extend it:
 - **It handles a numeric `T` only.** For a container or text, `min` and `max`
   come from `SizeAtLeast` and `SizeAtMost`. They are `minLength` and
   `maxLength` for a string, or `minItems` and `maxItems` for an array.
+- **It keeps the last bound.** `Quantity::With<AtMost<5>>` has `AtMost<1000>` and then
+  `AtMost<5>`, so the maximum is 5. If your types can have two maximums in another
+  order, as with `Both`, compare them.
 - **It cannot read a `Var` rule.** `AtMostVar<stock_on_hand>` has no
   constant, so it gives no member, and the schema has no bound from it.
 - **Rules with no parameter give nothing.** `Positive` is not

@@ -218,8 +218,9 @@ names and do not cover every corner of the RFCs. `EmailAddress` accepts
 `local@domain` with the characters RFC 5322 allows unquoted, and a domain with
 at least one dot. It rejects quoted local parts and IP-literal domains, which
 almost nothing uses. `Url` accepts a scheme, a colon and at least one more
-character, with no whitespace. For `http` and `https` there must be a host, which
-can be any text. If you need a full parser, write a rule around one. `passes` can
+character, all in ASCII and with no whitespace. Other characters must be encoded, as
+in `https://example.org/caf%C3%A9` and `https://xn--mnchen-3ya.de/`. For `http` and
+`https` there must be a host, which can be any text. If you need a full parser, write a rule around one. `passes` can
 call anything.
 
 `Hostname` does not accept an IP address. For a field that can have either, write

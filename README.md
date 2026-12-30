@@ -132,7 +132,9 @@ note: because 'Rule::requirement()' would be invalid: no member named 'requireme
 ```
 
 A rule of the toolbox that does not fit `T` stops at the same line:
-`Validated<std::string, Positive>`.
+`Validated<std::string, Positive>`. So does one that does not fit the elements of a
+list, if they are numbers or text. For elements of a class of your own, the error
+comes at the first use, because that class can have the list as a member.
 
 ### Ways in
 
@@ -272,7 +274,7 @@ vectors, arrays, spans.
 | `SizeIs<N>`, `SizeAtLeast<N>`, `SizeAtMost<N>` | `size()` compared with `N` |
 | `SizeBetween<Lo, Hi>` | both bounds inclusive |
 | `Each<R>` | every element passes `R`, for example `Each<Between<0, 100>>`. The message has the index of the element that fails, from 0. |
-| `Sorted` | ascending, equal neighbors allowed |
+| `Sorted` | ascending, equal neighbors allowed. For floating-point numbers, put `Each<Finite>` before it and before `Unique`: NaN has no order and equals nothing. |
 | `Unique` | no two elements equal. Compares every pair, so put a size limit before it: `SizeAtMost<1000>, Unique`. |
 
 For text, any `T` that converts to `std::string_view`. The named shapes check
@@ -291,7 +293,7 @@ exactly what each rule accepts.
 | `Hostname` | dot-separated labels of letters, digits and hyphens. `localhost` passes. An IP address does not, and neither does a wrong one, such as `192.168.1.999`. |
 | `Ipv4Address`, `Ipv6Address`, `IpAddress` | four dotted octets; eight hex groups with one optional `::`; either |
 | `EmailAddress` | `local@domain` with at least one dot in the domain |
-| `Url` | a scheme, a colon, and something after it. No whitespace. `http` and `https` need a host too. |
+| `Url` | a scheme, a colon, and something after it. ASCII with no whitespace. `http` and `https` need a host too. |
 | `MacAddress` | six hex pairs, all `:` or all `-` separated |
 | `Uuid` | `8-4-4-4-12` hex digits, any case |
 

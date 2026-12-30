@@ -1957,7 +1957,8 @@ struct Each {
 
 // Ascending, equal neighbors allowed. Add Unique for strictly ascending.
 // A hand-written loop, because <algorithm> alone would be a third of the
-// compile time of this header.
+// compile time of this header. NaN is not less than any number, so a list with one
+// can pass: put Each<Finite> first.
 struct Sorted {
     static constexpr bool passes(const detail::has_elements auto& c) {
         auto it = std::begin(c);
@@ -1973,7 +1974,7 @@ struct Sorted {
 // No two elements equal. Compares every pair, so it is O(n^2). That is fine
 // for the lookup tables and short lists it is meant for. For a list from
 // outside, put a size limit before it, such as SizeAtMost<1000>: 100,000
-// elements take most of a second.
+// elements take most of a second. NaN is not equal to NaN, so two of them pass.
 struct Unique {
     static constexpr bool passes(const detail::has_elements auto& c) {
         for (auto i = std::begin(c); i != std::end(c); ++i) {
@@ -2145,12 +2146,12 @@ constexpr bool has_host(std::string_view s) {
     return !s.empty() && s[0] != ':';
 }
 
-// scheme ":" then at least one more character, with no whitespace or control
-// characters anywhere. The scheme is a letter followed by letters, digits,
+// scheme ":" then at least one more character, all printable ASCII with no space.
+// Other text must be encoded: "%C3%A9" for an e with an accent. The scheme is a letter followed by letters, digits,
 // "+", "-" or "." (RFC 3986). "https://example.org/fw" and "mailto:a@b.c"
 // pass. "example.org/fw" fails, because it has no scheme. With the scheme http
 // or https there must be a host (RFC 9110), so "https://" fails. The host can be
-// any text.
+// any text with those characters.
 constexpr bool is_url(std::string_view s) {
     if (s.empty() || !is_alpha(s[0])) return false;
     std::size_t i = 1;

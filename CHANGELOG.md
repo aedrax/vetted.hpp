@@ -61,7 +61,8 @@ next version.
 - `Between<100, 0>` and `SizeBetween<10, 5>` do not compile. No value passes them.
 - A rule that does not fit `T` is an error at the `using` line, and not at the first
   use: `Validated<std::string, Positive>`. So declare the operators of a type of your
-  own, such as its `<=`, before that line.
+  own, such as its `<=`, before that line. For a list with elements of a class of your
+  own, a rule about the elements still stops at the first use.
 - A rule with a function that takes an `int` does not compile for a `double` or an
   `int64_t`. C++ cut the number before the call, so 4294967297 passed as a 1, and 100.9
   as a 100. This applies to `Satisfies<f, "text">` and to a rule of your own. Let the
@@ -91,7 +92,7 @@ next version.
   [docs/rules.md](docs/rules.md#types-with-a-related-t).
 - An explicit conversion works for every two types whose values convert: a
   `Validated<std::string, ...>` to a `Validated<std::filesystem::path, ...>`. It runs
-  the rules.
+  the rules. It does not work for a `Validated<const char*, ...>`, which can be null.
 - A type whose `T` is an `enum class` takes an integer: `KnownCarrier::try_from(raw)`.
   The integer must be representable in the underlying type. A cast makes 1 of 257 for a
   `uint8_t`.
