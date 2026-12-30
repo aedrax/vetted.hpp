@@ -140,6 +140,18 @@ if(VETTED_BUILD_TESTS)
             PASS_REGULAR_EXPRESSION "is more than the second" RESOURCE_LOCK build)
     endforeach()
 
+    # A list of double does not compile with a rule that takes an int.
+    add_executable(vetted_cut_element_test tests/vetted_cut_element_test.cc)
+    target_link_libraries(vetted_cut_element_test PRIVATE vetted::vetted)
+    add_test(NAME vetted_cut_element_test COMMAND vetted_cut_element_test)
+    add_library(vetted_cut_element_error OBJECT EXCLUDE_FROM_ALL tests/vetted_cut_element_test.cc)
+    target_link_libraries(vetted_cut_element_error PRIVATE vetted::vetted)
+    target_compile_definitions(vetted_cut_element_error PRIVATE CUT_ELEMENT)
+    add_test(NAME vetted_cut_element_error
+        COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target vetted_cut_element_error)
+    set_tests_properties(vetted_cut_element_error PROPERTIES
+        PASS_REGULAR_EXPRESSION "is too small for an element" RESOURCE_LOCK build)
+
     add_test(NAME check_version COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_version.cmake)
     # The test checks that the version macros in the header match project().
     target_compile_definitions(vetted_test PRIVATE

@@ -133,29 +133,73 @@ inline namespace v0_7_0 {
 
 namespace detail {
 
+// True for a type that the `using` line can test: a number, a pointer to one, text, and
+// a std::vector or std::array of these. Any other type can need a class or an operator
+// that comes later in the file, and a test of it that comes too early is an error. So
+// there the first use of the rule is the test. This reads only the name of the type.
+template <typename V>
+constexpr bool known = std::is_arithmetic_v<V>;
+template <typename V>
+constexpr bool known<V*> = known<std::remove_cv_t<V>>;
+template <typename C>
+constexpr bool known<std::basic_string<C>> = known<C>;
+template <typename C>
+constexpr bool known<std::basic_string_view<C>> = known<C>;
+template <typename E>
+constexpr bool known<std::vector<E>> = known<E>;
+template <typename E, std::size_t N>
+constexpr bool known<std::array<E, N>> = known<E>;
+template <typename... V>
+concept unknown = !(known<std::remove_cvref_t<V>> && ...);
+
 // The T of a Validated (see below). Any other type stays as it is.
 template <typename V>
 struct held {
     using type = V;
 };
 
-// True if a function with a parameter P gets every V as it is. C++ passes a long or a
-// double to a function that takes an int, but it cuts the number first, so a rule
-// would check another number than the one that Validated keeps. The braces in P{v}
-// do not allow that. They also do not allow an int for a double, which has each int.
-template <typename V, typename P>
-concept takes_every =
-    (!std::is_arithmetic_v<V> && !std::is_enum_v<V>) || !std::is_arithmetic_v<P> || requires(const V& v) { P{v}; } ||
-    (std::is_integral_v<V> && std::is_floating_point_v<P> && std::numeric_limits<V>::digits <= std::numeric_limits<P>::digits);
-template <typename V, typename R, typename P>
-std::bool_constant<takes_every<typename held<V>::type, std::remove_cvref_t<P>>> gets_every(R (*)(P));
-template <typename V, typename F, typename R, typename P>
-std::bool_constant<takes_every<typename held<V>::type, std::remove_cvref_t<P>>> gets_every(R (F::*)(P) const);
+template <typename C>
+constexpr bool is_character = false;
+template <> inline constexpr bool is_character<char> = true;
+template <> inline constexpr bool is_character<wchar_t> = true;
+template <> inline constexpr bool is_character<char16_t> = true;
+template <> inline constexpr bool is_character<char32_t> = true;
+#if defined(__cpp_char8_t)
+template <> inline constexpr bool is_character<char8_t> = true;
+#endif
 
-// True if Rule::passes can get another number than the V. False for a template, such
-// as passes(auto v), because its parameter has the type of the value.
+// False if C++ changes a V that goes to a function with a parameter P, such as a long, an
+// unsigned or a double to an int. The function then checks another number than the one that
+// Validated keeps. A character can change its sign, because the functions in <cctype> take
+// an unsigned char, and those in <cwctype> a wint_t.
+template <typename V, typename P>
+constexpr bool keeps = true;
+template <std::integral V, std::integral P>
+constexpr bool keeps<V, P> =
+    (std::numeric_limits<V>::digits <= std::numeric_limits<P>::digits && (std::is_unsigned_v<V> || std::is_signed_v<P>)) ||
+    ((is_character<V> || is_character<P>) && sizeof(V) <= sizeof(P) && !std::is_same_v<P, bool>);
+template <std::integral V, std::floating_point P>
+constexpr bool keeps<V, P> = std::numeric_limits<V>::digits <= std::numeric_limits<P>::digits;
+template <std::floating_point V, std::integral P>
+constexpr bool keeps<V, P> = false;
+template <std::floating_point V, std::floating_point P>
+constexpr bool keeps<V, P> = std::numeric_limits<V>::digits <= std::numeric_limits<P>::digits;
+template <typename V, typename P>
+    requires std::is_enum_v<V>
+constexpr bool keeps<V, P> = keeps<std::underlying_type_t<V>, P> || requires(const V& v) { P{v}; };
+
+// For a function with one parameter: true if it takes a V, and gets the whole value.
+template <typename V, typename P>
+concept goes_to = keeps<typename held<V>::type, P> && (unknown<V, P> || std::is_convertible_v<V, P>);
+template <typename V, typename R, typename P>
+std::bool_constant<goes_to<V, std::remove_cvref_t<P>>> takes(R (*)(P));
+template <typename V, typename F, typename R, typename P>
+std::bool_constant<goes_to<V, std::remove_cvref_t<P>>> takes(R (F::*)(P) const);
+
+// True if Rule::passes is one function that does not take the whole V. False for a
+// template, such as passes(auto v), because its parameter has the type of the value.
 template <typename Rule, typename V>
-concept cuts = requires { requires !decltype(gets_every<V>(&Rule::passes))::value; };
+concept cuts = requires { requires !decltype(takes<V>(&Rule::passes))::value; };
 
 }  // namespace detail
 
@@ -194,6 +238,8 @@ template <typename T, RuleFor<T>... Rules>
 struct held<Validated<T, Rules...>> {
     using type = T;
 };
+template <typename T, RuleFor<T>... Rules>
+constexpr bool known<Validated<T, Rules...>> = known<T>;
 
 template <typename It>
 constexpr bool is_utf8(It it, It end);
@@ -466,13 +512,6 @@ concept other_number = !std::is_class_v<U> && reads_as_number<U, T>;
 template <typename U, typename T>
 concept number_holder =
     std::is_class_v<U> && !requires(const U& u) { takes_validated<T>(u); } && reads_as_number<U, T>;
-
-template <typename C>
-constexpr bool is_character = one_of<C, char, wchar_t, char16_t, char32_t>;
-#if defined(__cpp_char8_t)
-template <>
-inline constexpr bool is_character<char8_t> = true;
-#endif
 
 // A C string, when T is a class that takes one: a std::string, a std::wstring, a
 // std::filesystem::path, and so on. It can be null: std::getenv gives that for a
@@ -1397,76 +1436,44 @@ constexpr bool at_least(const A& a, const B& b) {
     } else return a >= b;
 }
 
-// False for a class that has no definition yet. A variable and not a `requires`,
-// because GCC stops when the result of a `requires` changes later in the file.
-template <typename V, typename = void>
-constexpr bool complete = false;
-template <typename V>
-constexpr bool complete<V, std::void_t<decltype(sizeof(V))>> = true;
-
-// A struct can have a list of itself: a std::vector<std::pair<int, Node>> in Node. A
-// test of the std::pair at the `using` line is then an error, because Node has no
-// definition yet. So these say which types that line can test. For all others, the
-// first use of the rule is the test.
-//
-// `whole` is for an element: a number, an enum, a pointer, and a template of only
-// those, such as a std::string. `testable` is for a T: also a class of your own.
-template <typename V>
-constexpr bool whole = std::is_scalar_v<V>;
-template <typename V>
-constexpr bool testable = complete<V>;
-template <typename V, typename... Args>
-concept whole_with = (whole<Args> && ...) && complete<V>;
-template <template <typename...> typename C, typename... Args>
-constexpr bool whole<C<Args...>> = whole_with<C<Args...>, Args...>;
-template <template <typename...> typename C, typename... Args>
-constexpr bool testable<C<Args...>> = whole_with<C<Args...>, Args...>;
-template <typename T, RuleFor<T>... Rules>
-constexpr bool whole<Validated<T, Rules...>> = whole<T>;
-template <typename T, RuleFor<T>... Rules>
-constexpr bool testable<Validated<T, Rules...>> = testable<T>;
-
 // What a rule needs from a type. With these, a rule that does not fit T is an
-// error at the `using` line: Validated<std::string, Positive>. The V is not const,
-// because the rules take a copy, and a type can have an operator that is not const.
+// error at the `using` line: Validated<std::string, Positive>. Each is true for an
+// `unknown` type. The V is not const, because the rules take a copy.
 template <typename V, typename... N>
-concept has_equal = requires(V& v, const N&... n) { (void(v == n), ...); };
+concept has_equal = unknown<V, N...> || requires(V& v, const N&... n) { (void(v == n), ...); };
+template <typename V>
+concept has_zero = std::is_pointer_v<V> || has_equal<V, int>;
 template <typename V, typename N>
-concept has_less_than = requires(V& v, const N& n) { v < n; };
+concept has_less_than = unknown<V, N> || requires(V& v, const N& n) { v < n; };
 template <typename V, typename N>
-concept has_greater_than = requires(V& v, const N& n) { v > n; };
+concept has_greater_than = unknown<V, N> || requires(V& v, const N& n) { v > n; };
 template <typename V, typename N>
-concept has_at_most = requires(V& v, const N& n) { v <= n; };
+concept has_at_most = unknown<V, N> || requires(V& v, const N& n) { v <= n; };
 template <typename V, typename N>
-concept has_at_least = requires(V& v, const N& n) { v >= n; };
+concept has_at_least = unknown<V, N> || requires(V& v, const N& n) { v >= n; };
 template <typename V, typename N>
-concept has_remainder = requires(V& v, const N& n) { v % n == 0; };
+concept has_remainder = unknown<V, N> || requires(V& v, const N& n) { v % n == 0; };
 template <typename V, typename N>
-concept has_bits = requires(V& v, const N& n) { (v & n) == n; };
-template <typename V, typename N>
-concept has_other_bits = has_bits<V, N> && requires(V& v, const N& n) {
-    (v & ~static_cast<std::remove_cvref_t<decltype(v & n)>>(n)) == std::remove_cvref_t<decltype(v & n)>{};
-};
+concept has_bits = unknown<V, N> || requires(V& v, const N& n) { v & n; };
+template <typename V>
+concept has_null = unknown<V> || requires(V& v) { v != nullptr; };
+template <typename V>
+concept has_difference = unknown<V> || requires(V& v) { v - v == 0; };
 template <typename C>
-concept has_size = requires(const C& c) { std::size(c); };
+concept has_size = unknown<C> || requires(const C& c) { std::size(c); };
 template <typename C>
-concept has_empty = requires(const C& c) { std::empty(c); } || has_size<C>;
-// Not with a `*`, because the compiler then needs the definition of the element type.
+concept has_elements = unknown<C> || requires(const C& c) { std::begin(c); std::end(c); };
 template <typename C>
-concept has_elements = !testable<C> || requires(const C& c) { std::begin(c); std::end(c); };
-template <typename P>
-concept has_null = !testable<P> || has_equal<P, std::nullptr_t>;
-template <typename C>
-concept has_bytes = has_elements<C> && requires(const C& c) {
+concept has_bytes = requires(const C& c) {
     static_cast<unsigned char>(*std::begin(c));
     requires sizeof(*std::begin(c)) == 1 && !std::is_same_v<std::remove_cvref_t<decltype(*std::begin(c))>, bool>;
 };
+template <typename C>
+concept text_or_bytes = unknown<C> || has_bytes<C> || std::is_convertible_v<const C&, std::string_view>;
 template <typename V>
 concept bare_number = number<bare_type<V>>;
 template <typename V>
 concept bit_field = std::integral<bare_type<V>> && sizeof(bare_type<V>) <= sizeof(unsigned long long);
-template <typename V>
-concept has_difference = requires(V& v) { v - v == 0; };
 
 // |n|, as the unsigned type of the same size. The smallest int has no
 // positive int, so the subtraction is unsigned.
@@ -1565,7 +1572,7 @@ struct GreaterThan {
 // Unlike Positive, this allows negative values. Use it for divisors and
 // strides, where -1 is valid and 0 is not.
 struct NonZero {
-    static constexpr bool passes(detail::has_equal<int> auto v) { return v != 0; }
+    static constexpr bool passes(detail::has_zero auto v) { return v != 0; }
     static std::string requirement() { return "non-zero"; }
 };
 
@@ -1634,7 +1641,7 @@ struct FitsIn {
 template <auto Mask>
 struct OnlyBits {
     static constexpr auto mask = Mask;
-    static constexpr bool passes(detail::has_other_bits<decltype(Mask)> auto v) { return detail::only_bits(v, Mask); }
+    static constexpr bool passes(detail::has_bits<decltype(Mask)> auto v) { return detail::only_bits(v, Mask); }
     static std::string requirement() { return "within bit mask " + detail::to_text(Mask); }
 };
 
@@ -1706,21 +1713,15 @@ namespace detail {
 // True if every rule takes a V. The rules use it as `const fits<Rule> auto& v`,
 // because GCC 11 and 12 can crash on a `requires fits<decltype(v), Rule>`.
 template <typename V, typename... Rules>
-concept fits = requires(const V& v) { (void(Rules::passes(v)), ...); } && (!cuts<Rules, V> && ...);
+concept fits = (!cuts<Rules, V> && ...) && (unknown<V> || requires(const V& v) { (void(Rules::passes(v)), ...); });
 
-// True if the function or lambda of a Satisfies takes a V. Always true for a lambda
-// with an `auto` parameter: this test would compile its body here, and the body can
-// need a type that is defined later in the file.
-template <typename F>
-concept one_signature = !std::is_class_v<F> || requires { &F::operator(); };
+// The same for the function or the lambda of a Satisfies. Always true for a lambda with
+// an `auto` parameter: a test would compile its body here, and the body can need a type
+// that is defined later in the file.
 template <typename V, auto Predicate>
-concept predicate_cuts =
-    requires { requires !decltype(gets_every<V>(Predicate))::value; } ||
-    requires { requires !decltype(gets_every<V>(&std::remove_cv_t<decltype(Predicate)>::operator()))::value; };
-template <typename V, auto Predicate>
-concept predicate_fits =
-    !testable<V> || !one_signature<std::remove_cv_t<decltype(Predicate)>> ||
-    (requires(const V& v) { Predicate(v); } && !predicate_cuts<V, Predicate>);
+concept fits_predicate =
+    !requires { requires !decltype(takes<V>(Predicate))::value; } &&
+    !requires { requires !decltype(takes<V>(&std::remove_cv_t<decltype(Predicate)>::operator()))::value; };
 
 // The word that joins the parts of a rule in its message.
 enum class joined_by { nothing, and_, or_ };
@@ -1858,7 +1859,7 @@ using PortNumber = Named<Between<1, 65535>, "a port number 1..65535">;
 
 struct NonEmpty {
     // A std::forward_list has no size(), and a std::valarray no empty().
-    static constexpr bool passes(const detail::has_empty auto& c) {
+    static constexpr bool passes(const detail::has_size auto& c) {
         if constexpr (requires { std::empty(c); }) return !std::empty(c);
         else return !detail::equal(std::size(c), 0);
     }
@@ -1894,21 +1895,9 @@ using SizeBetween = AllOf<SizeAtLeast<Lo>, SizeAtMost<Hi>>;
 
 namespace detail {
 
-// The type of an element, or void if the iterator does not name it.
-template <typename C>
-struct element {
-    using type = void;
-};
-template <typename C>
-    requires requires(const C& c) { typename std::iterator_traits<decltype(std::begin(c))>::reference; }
-struct element<C> {
-    using type = std::remove_cvref_t<typename std::iterator_traits<decltype(std::begin(std::declval<const C&>()))>::reference>;
-};
-
-// True if Rule takes an element, or if the `using` line cannot test that.
+// True if Rule takes an element.
 template <typename C, typename Rule>
-concept elements_fit =
-    has_elements<C> && (!testable<C> || !whole<typename element<C>::type> || fits<typename element<C>::type, Rule>);
+concept elements_fit = unknown<C> || requires(const C& c) { requires fits<std::remove_cvref_t<decltype(*std::begin(c))>, Rule>; };
 
 }  // namespace detail
 
@@ -1918,6 +1907,8 @@ template <typename Rule>
 struct Each {
     static constexpr bool passes(const detail::elements_fit<Rule> auto& c) {
         for (const auto& element : c) {
+            static_assert(!detail::cuts<Rule, std::remove_cvref_t<decltype(element)>>,
+                          "The parameter of Rule::passes is too small for an element");
             if (!Rule::passes(element)) return false;
         }
         return true;
@@ -2339,8 +2330,14 @@ struct Uuid {
 // also works on a std::vector<uint8_t> or std::span<const std::byte> straight
 // off the wire.
 struct Utf8 {
-    static constexpr bool passes(const detail::has_bytes auto& bytes) { return detail::is_utf8(std::begin(bytes), std::end(bytes)); }
-    static constexpr bool passes(std::string_view s) { return detail::is_utf8(s.begin(), s.end()); }   // a const char*
+    static constexpr bool passes(const detail::text_or_bytes auto& bytes) {
+        if constexpr (detail::has_bytes<decltype(bytes)>) {
+            return detail::is_utf8(std::begin(bytes), std::end(bytes));
+        } else {
+            const std::string_view s = bytes;   // a const char*. An error for a list of int.
+            return detail::is_utf8(s.begin(), s.end());
+        }
+    }
     static std::string requirement() { return "well-formed UTF-8"; }
 };
 
@@ -2473,7 +2470,7 @@ struct FitsInBitsVar {
 
 template <auto& Mask>
 struct OnlyBitsVar {
-    static constexpr bool passes(detail::has_other_bits<decltype(detail::current(Mask))> auto v) {
+    static constexpr bool passes(detail::has_bits<decltype(detail::current(Mask))> auto v) {
         return detail::only_bits(v, detail::current(Mask));
     }
     static std::string requirement() {
@@ -2599,7 +2596,7 @@ struct OnlyCharsVar {
 template <auto Predicate, fixed_string Description>
 struct Satisfies {
     static constexpr std::string_view description = Description.view();
-    static constexpr bool passes(const detail::predicate_fits<Predicate> auto& v) { return Predicate(v); }
+    static constexpr bool passes(const detail::fits_predicate<Predicate> auto& v) { return Predicate(v); }
     static std::string requirement() { return Description.data; }
 };
 

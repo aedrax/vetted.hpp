@@ -131,10 +131,10 @@ error: constraints not satisfied for class template 'Validated' [with T = int, R
 note: because 'Rule::requirement()' would be invalid: no member named 'requirement' in 'Even'
 ```
 
-A rule of the toolbox that does not fit `T` stops at the same line:
-`Validated<std::string, Positive>`. So does one that does not fit the elements of a
-list, if they are numbers or text. For elements of a class of your own, the error
-comes at the first use, because that class can have the list as a member.
+A rule of the toolbox that does not fit `T` stops at the same line, if `T` is a
+number, text, or a `std::vector` or `std::array` of these: `Validated<std::string, Positive>`.
+For any other `T`, the error comes at the first use, because the operators of a class can
+come later in the file.
 
 ### Ways in
 

@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cwchar>
 #include <filesystem>
 #include <forward_list>
 #include <functional>
@@ -23,6 +24,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -915,20 +917,45 @@ concept fit = requires { typename Validated<T, Rules...>; };
 
 int limit = 5;
 std::chrono::milliseconds timeout{5000};
+// How many of the rules in the list take a T.
+template <typename T, typename List>
+constexpr std::size_t fitting = 0;
+template <typename T, typename... Rules>
+constexpr std::size_t fitting<T, std::tuple<Rules...>> = (std::size_t{fit<T, Rules>} + ...);
+using WidthRules = std::tuple<FitsIn<int>, FitsInBits<8>, FitsInBitsVar<limit>>;
+using IntegerRules = std::tuple<PowerOfTwo, Even, Odd, MultipleOf<5>, OnlyBits<1>, HasBits<1>,
+                                MultipleOfVar<limit>, OnlyBitsVar<limit>, HasBitsVar<limit>>;
+using NumberRules = std::tuple<Positive, NonNegative, NonZero, AtLeast<1>, AtMost<1>, LessThan<1>, GreaterThan<1>, Between<0, 1>, In<0, 1>, NotIn<0, 1>, Finite,
+                               AtLeastVar<limit>, AtMostVar<limit>, LessThanVar<limit>, GreaterThanVar<limit>, BetweenVar<limit, limit>, InVar<few_ids>,
+                               NotInVar<few_ids>, PortNumber>;
+using ListRules = std::tuple<NonEmpty, SizeIs<1>, SizeAtLeast<1>, SizeAtMost<1>, SizeBetween<1, 2>, SizeIsVar<limit>, SizeAtLeastVar<limit>, SizeAtMostVar<limit>,
+                             Each<Positive>, Each<NonEmpty>, Sorted, Unique, Utf8, NotNull>;
 template <typename T>
-constexpr bool no_number_rule = !fit<T, Positive> && !fit<T, NonNegative> && !fit<T, NonZero> && !fit<T, AtLeast<1>> && !fit<T, AtMost<1>> &&
-    !fit<T, LessThan<1>> && !fit<T, GreaterThan<1>> && !fit<T, Between<0, 1>> && !fit<T, In<0, 1>> && !fit<T, NotIn<0, 1>> &&
-    !fit<T, MultipleOf<5>> && !fit<T, Even> && !fit<T, Odd> && !fit<T, PowerOfTwo> && !fit<T, OnlyBits<1>> && !fit<T, HasBits<1>> &&
-    !fit<T, Finite> && !fit<T, FitsIn<int>> && !fit<T, FitsInBits<8>> && !fit<T, AtLeastVar<limit>> && !fit<T, AtMostVar<limit>> &&
-    !fit<T, LessThanVar<limit>> && !fit<T, GreaterThanVar<limit>> && !fit<T, MultipleOfVar<limit>> && !fit<T, OnlyBitsVar<limit>> &&
-    !fit<T, HasBitsVar<limit>> && !fit<T, FitsInBitsVar<limit>> && !fit<T, InVar<few_ids>> && !fit<T, PortNumber>;
+constexpr bool every_list_rule = fitting<T, ListRules> == std::tuple_size_v<ListRules>;
 template <typename T>
-constexpr bool no_list_rule = !fit<T, NonEmpty> && !fit<T, SizeIs<1>> && !fit<T, SizeAtLeast<1>> && !fit<T, SizeAtMost<1>> && !fit<T, SizeBetween<1, 2>> &&
-    !fit<T, Each<Positive>> && !fit<T, Sorted> && !fit<T, Unique> && !fit<T, Utf8> && !fit<T, SizeIsVar<limit>> && !fit<T, SizeAtLeastVar<limit>> &&
-    !fit<T, SizeAtMostVar<limit>> && !fit<T, NotNull> && !fit<T, NotBlank> && !fit<T, Hostname> && !fit<T, StartsWith<"a">>;
-static_assert(no_number_rule<std::string> && no_number_rule<std::vector<int>> && no_number_rule<Label>);
-static_assert(no_list_rule<int> && no_list_rule<double> && no_list_rule<Label>);
-static_assert(!fit<double, Even> && !fit<double, MultipleOf<5>> && !fit<double, OnlyBits<1>> && !fit<int*, Positive>);
+constexpr bool every_rule = every_list_rule<T> && fitting<T, NumberRules> == std::tuple_size_v<NumberRules>;
+static_assert(fitting<std::string, NumberRules> == 0 && fitting<std::string, IntegerRules> == 0 && fitting<std::string, WidthRules> == 0);
+static_assert(fitting<std::vector<int>, NumberRules> == 0 && fitting<std::array<int, 3>, NumberRules> == 0 && fitting<std::string_view, NumberRules> == 0);
+static_assert(fitting<int, ListRules> == 0 && fitting<double, ListRules> == 0 && fitting<Validated<int>, ListRules> == 0);
+static_assert(fitting<int, NumberRules> == std::tuple_size_v<NumberRules> && fitting<int, IntegerRules> == std::tuple_size_v<IntegerRules> && fitting<int, WidthRules> == 3);
+static_assert(!fit<int, NotBlank> && !fit<int, Hostname> && !fit<int, StartsWith<"a">>);
+// But only for a number, text and a list of these. A test of any other type can need
+// a definition that comes later. So there every rule is good, until its first use.
+struct NotYet;
+template <typename T> struct NotYetBox;
+template <typename T> struct Stack {
+    using Filled = Validated<Stack, NonEmpty>;
+    static constexpr bool all = every_list_rule<Stack> && every_rule<std::shared_ptr<Stack>>;
+    std::vector<T> items;
+    std::optional<Filled> filled() const { return Filled::try_from(*this); }
+    bool empty() const { return items.empty(); }
+};
+static_assert(every_list_rule<NotYet> && every_list_rule<std::array<NotYet, 4>> && every_list_rule<NotYetBox<int>> && Stack<int>::all && every_rule<Label>);
+enum class NotYetFlag { on = 1 };   // it can get an operator later
+static_assert(fitting<Label, IntegerRules> == std::tuple_size_v<IntegerRules> && fitting<NotYetFlag, IntegerRules> == std::tuple_size_v<IntegerRules> && every_rule<NotYetFlag>);
+static_assert(fit<NotYet, Not<Hostname>> && fit<std::vector<NotYet>, Each<Hostname>>);   // it can convert to a std::string_view
+static_assert(every_rule<NotYet*> && every_rule<std::vector<NotYet>> && every_rule<std::map<int, NotYet>> && every_rule<std::vector<std::pair<int, NotYetBox<int>>>>);
+static_assert(!fit<double, Even> && !fit<double, MultipleOf<5>> && !fit<double, OnlyBits<1>> && !fit<int*, Positive> && fit<int*, NonZero, NotNull>);
 // Also inside another rule, and for the elements of a list.
 static_assert(!fit<std::string, Not<Positive>> && !fit<std::string, AllOf<NonEmpty, Even>> && !fit<std::string, AnyOf<NonEmpty, Even>>);
 static_assert(!fit<std::string, Named<Positive, "x">> && !fit<std::vector<int>, Each<NonEmpty>> && fit<std::vector<int>, Each<Positive>>);
@@ -949,8 +976,29 @@ static_assert(!fit<int64_t, Satisfies<is_even, "even">> && !fit<double, Satisfie
 static_assert(!fit<std::vector<double>, Each<SmallInt>> && !fit<std::vector<Validated<double>>, Each<SmallInt>> && fit<std::vector<Validated<int>>, Each<SmallInt>>);
 static_assert(fit<int, Satisfies<is_small, "< 100">> && fit<float, Satisfies<is_small, "< 100">> && !fit<int64_t, Satisfies<is_small, "< 100">>);
 static_assert(fit<int64_t, Satisfies<[](auto n) { return n % 2 == 0; }, "even">> && !fit<Validated<std::string>, Satisfies<is_even, "even">>);
+// A character can go to a function with a character of another sign, as in <cctype>.
+constexpr bool is_word(unsigned char c) { return c == '_' || (c >= 'a' && c <= 'z') || c >= 0xC0; }
+constexpr bool is_wide_word(std::wint_t c) { return c >= L'a' && c <= L'z'; }
+struct IsWord {
+    static constexpr bool passes(unsigned char c) { return is_word(c); }
+    static std::string requirement() { return "a letter or a _"; }
+};
+using Identifier = Validated<std::string_view, Each<Satisfies<is_word, "a letter or a _">>, Each<IsWord>, Each<Satisfies<[](unsigned char c) { return c != 0; }, "not 0">>>;
+static_assert(fit<char, IsWord> && fit<Identifier, NonEmpty> && fit<std::wstring_view, Each<Satisfies<is_wide_word, "a letter">>>);
+constexpr bool is_letter(char c) { return c >= 'a' && c <= 'z'; }
+static_assert(fit<std::vector<uint8_t>, Each<Satisfies<is_letter, "a letter">>>);
+#if defined(__cpp_char8_t)
+static_assert(fit<std::u8string, Each<Satisfies<is_letter, "a letter">>>);
+#endif
+static_assert(!fit<int, IsWord> && !fit<std::vector<int>, Each<IsWord>> && !fit<char, Satisfies<[](bool b) { return b; }, "true">>);
 enum LargeId : int64_t {};
-static_assert(!fit<LargeId, SmallInt> && fit<Weekday, SmallInt>);
+enum Paint { white, black };   // GCC and Clang store it as an unsigned, but an int has each one
+constexpr bool is_big(unsigned n) { return n > 5; }
+constexpr bool is_big_float(float n) { return n > 5; }
+static_assert(!fit<LargeId, SmallInt> && fit<Weekday, SmallInt> && fit<Paint, SmallInt>);
+static_assert(!fit<int, Satisfies<is_big, "> 5">> && fit<uint16_t, Satisfies<is_big, "> 5">>);
+static_assert(!fit<double, Satisfies<is_big_float, "> 5">> && fit<float, Satisfies<is_big_float, "> 5">>);
+static_assert(!fit<std::u32string, Each<Satisfies<is_letter, "a letter">>>);
 // A struct that inherits from a Validated compares with no warning about two ways.
 struct Email : Validated<std::string, NonEmpty> { using Validated::Validated; };
 static_assert(std::totally_ordered<Email> && std::totally_ordered_with<Email, std::string>);
@@ -968,7 +1016,7 @@ static_assert(OwnerOnly::try_from(perms::owner_read) && !OwnerOnly::try_from(per
 static_assert(OnlyBits<std::byte{0xF}>::passes(std::byte{3}) && !OnlyBits<std::byte{0xF}>::passes(std::byte{0x13}) && HasBits<std::byte{1}>::passes(std::byte{3}));
 enum class Switch { on = 1 };
 [[maybe_unused]] constexpr Switch operator&(Switch a, Switch b) { return static_cast<Switch>(static_cast<int>(a) & static_cast<int>(b)); }
-static_assert(fit<Switch, HasBits<Switch::on>> && !fit<Switch, OnlyBits<Switch::on>>);   // it has no ~
+static_assert(Validated<Switch, HasBits<Switch::on>>::try_from(Switch::on));   // it has no ~
 static_assert(OnlyBits<7u>::passes(5) && !OnlyBits<7u>::passes(int64_t{-1}) && HasBits<4>::passes(4u) && HasBits<4u>::passes(-1));
 static_assert(!OnlyBits<0xFFu>::passes(uint64_t{1} << 40) && HasBits<6>::passes(7u) && !HasBits<6>::passes(3u));
 
@@ -979,7 +1027,6 @@ struct SignedList {
 };
 static_assert(Validated<SignedList, SizeAtLeast<2>, SizeAtMost<3>, SizeIs<3>>::try_from(SignedList{3}));
 static_assert(NonEmpty::passes(SignedList{1}) && !NonEmpty::passes(SignedList{0}));   // it has no empty()
-static_assert(fit<std::forward_list<int>, NonEmpty> && !fit<std::forward_list<int>, SizeIs<1>>);   // it has no size()
 static_assert(!SizeAtLeast<2>::passes(SignedList{1}) && !SizeAtMost<3>::passes(SignedList{4}) && !SizeIs<3>::passes(SignedList{2}));
 
 // Utf8 reads bytes. It cut a wchar_t or an int down to one.
@@ -998,6 +1045,11 @@ struct Meters {
 static_assert(Validated<Meters, Positive, Even, Not<Odd>>::try_from(Meters{4}) && !Validated<Meters, Positive, Even>::try_from(Meters{3}));
 
 // A type that is not complete at the `using` line.
+struct NotYet {
+    int count;
+    constexpr int size() const { return count; }
+};
+static_assert(Validated<NotYet, NonEmpty>::try_from(NotYet{1}) && !Validated<NotYet, NonEmpty>::try_from(NotYet{0}));
 struct Later;
 using Checked = Validated<Later, Satisfies<[](const auto& later) { return (later.value > 0); }, "a value > 0">>;
 inline constexpr auto has_value = [](const auto& later) { return later->value > 0; };
@@ -1044,6 +1096,20 @@ struct Json {
     friend bool operator==(const Json& a, const Json& b) { return a.list == b.list; }
     friend bool operator<(const Json& a, int n) { return (a.list == nullptr ? 0 : 5) < n; }
 };
+// A template of your own that has itself, and a list with only the functions begin and end.
+template <typename T> struct Tree {
+    T value{};
+    std::vector<Validated<std::shared_ptr<Tree>, NotNull>> children;
+    std::shared_ptr<Validated<std::vector<Tree>, Unique>> others;
+    friend bool operator==(const Tree& a, const Tree& b) { return a.value == b.value; }
+};
+int value_of(const Validated<std::shared_ptr<Tree<int>>, NotNull>& tree) { return tree->value; }
+namespace lib {
+struct List { int items[2]; };
+const int* begin(const List& list) { return list.items; }
+const int* end(const List& list) { return list.items + 2; }
+}  // namespace lib
+
 // A template with no definition yet.
 template <typename T> struct LaterBox;
 struct Boxes { std::shared_ptr<Validated<std::vector<LaterBox<int>>, Each<LessThan<5>>>> list; };
@@ -1065,6 +1131,10 @@ void test_recursive() {
     two[1].list = std::make_shared<List>(std::vector<Json::Member>{});
     CHECK(!decltype(Json::view)::element_type::try_from(two));
     CHECK(decltype(Boxes::list)::element_type::try_from({LaterBox<int>{4}}) && !decltype(Boxes::list)::element_type::try_from({LaterBox<int>{5}}));
+    CHECK(value_of(Validated<std::shared_ptr<Tree<int>>, NotNull>{std::make_shared<Tree<int>>(Tree<int>{4, {}, {}})}) == 4);
+    CHECK(!Stack<int>{}.filled() && Stack<int>{{1}}.filled());
+    using Positives = Validated<lib::List, Each<Positive>>;
+    CHECK(Positives::try_from(lib::List{{1, 2}}) && !Positives::try_from(lib::List{{1, 0}}));
     using Queue = Validated<std::forward_list<int>, NonEmpty>;
     CHECK(Queue::try_from({1}) && !Queue::try_from({}));
     CHECK(in_order(Email{"a"}, Email{"b"}) && !in_order(Email{"b"}, Email{"a"}));
