@@ -58,6 +58,17 @@ convert to a number, such as `std::atomic<int>` and a `Validated` with another
 to, so the library cannot see the number it held. A floating-point `T` rounds,
 as any `double` does, and the rules read the result.
 
+## Fast math removes the check for NaN
+
+With `-ffast-math` or `-Ofast` the compiler assumes that no number is NaN or
+infinity. So it removes each test for them, and `Finite` would accept both. The
+header stops the build there. Add `-fno-finite-math-only` after `-ffast-math`, or
+build the file that reads the input without it.
+
+The same applies to the other rules. In such a build, `Between<0.0, 1.0>` alone can
+accept NaN, and nothing warns. Put `Finite` first for each floating-point number
+from outside, and the build tells you.
+
 ## What keeps the guarantee intact
 
 - There is no default constructor and there are no setters. An assignment

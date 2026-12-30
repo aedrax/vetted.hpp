@@ -238,7 +238,7 @@ rules). A program can walk them to make a JSON Schema, CLI help or docs. See
 | `FitsIn<U>` | `v` is representable in integer type `U`. A floating-point `v` must be a whole number. | a safe narrowing cast, `FitsIn<int8_t>` |
 | `OnlyBits<Mask>` | no bits set outside `Mask` | permission bits |
 | `HasBits<Mask>` | every bit in `Mask` set | a required read bit |
-| `Finite` | not NaN, not infinity | any float from outside. Put it first. |
+| `Finite` | not NaN, not infinity. Does not compile [with `-ffast-math`](docs/safety-and-performance.md#fast-math-removes-the-check-for-nan). | any float from outside. Put it first. |
 | `NotNull` | `p != nullptr` | raw and smart pointers, `std::unique_ptr` included. Put it first. |
 | `PortNumber` | `1 <= v <= 65535` | with `Hostname` or `IpAddress` |
 | `AllOf<R...>`, `AnyOf<R...>`, `Not<R>` | combine other rules | anything the rules above cannot say alone |
@@ -459,7 +459,7 @@ cmake -S . -B build -DDEMO_COMPILE_ERROR=ON && cmake --build build
 | `include/vetted.hpp` | The whole library. Everything is in `namespace vetted`. |
 | `examples/domain.hpp` | The example's types: `Quantity`, `ChunkSize`, `ShippingDays`, ... one line each, plus structs of them |
 | `examples/main.cc` | The call chain before and after, the parsing boundary, and the demo |
-| `tests/` | The tests: messages, readable rules, text, pointers and parsing, the version, past bugs, a program of two files, and a build with `-fno-exceptions` |
+| `tests/` | The tests: messages, readable rules, text, pointers and parsing, the version, past bugs, a program of two files, and builds with `-fno-exceptions` and `-ffast-math` |
 | `docs/` | Rules in depth, a schema from the rules, validated types in structs, JSON, the safety and performance notes, and how to make a release |
 | `packaging/`, `conanfile.py` | The vcpkg port and the Conan recipe |
 | `CHANGELOG.md` | The changes in each release |

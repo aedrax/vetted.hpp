@@ -1235,8 +1235,18 @@ struct HasBits {
 // Rejects NaN and infinity. NaN compares false with everything, so Between
 // alone rejects NaN with a misleading message. Put Finite first.
 // (v == v fails only for NaN. v - v == 0 fails only for infinity.)
+//
+// With -ffast-math the compiler assumes that there is no NaN and no infinity, and
+// removes this check. Each other way to test for them goes the same way. So the
+// build stops there.
 struct Finite {
-    static constexpr bool passes(auto v) { return v == v && v - v == 0; }
+    static constexpr bool passes(auto v) {
+#if (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__) || defined(_M_FP_FAST)
+        static_assert(!std::is_floating_point_v<decltype(v)>,
+                      "the compiler removes the rule Finite with -ffast-math: add -fno-finite-math-only after it");
+#endif
+        return v == v && v - v == 0;
+    }
     static std::string requirement() { return "finite"; }
 };
 

@@ -79,10 +79,12 @@ if(VETTED_BUILD_TESTS)
     if(MSVC)
         set(VETTED_STRICT_FLAGS /W4 /utf-8 /Zc:__cplusplus)
         set(VETTED_NO_EXCEPTIONS_FLAGS /EHs-c- /D_HAS_EXCEPTIONS=0)
+        set(VETTED_FAST_MATH_FLAGS /fp:fast)
     else()
         set(VETTED_STRICT_FLAGS -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion
             -Wdouble-promotion -Wold-style-cast -Wshadow -Wextra-semi -Werror)
         set(VETTED_NO_EXCEPTIONS_FLAGS -fno-exceptions)
+        set(VETTED_FAST_MATH_FLAGS -O2 -ffast-math)
     endif()
 
     foreach(test vetted_test vetted_feature_test vetted_regression_test vetted_no_exceptions_test vetted_windows_test)
@@ -98,6 +100,26 @@ if(VETTED_BUILD_TESTS)
     set_target_properties(vetted_link_test PROPERTIES CXX_EXTENSIONS OFF)
     target_compile_options(vetted_link_test PRIVATE ${VETTED_STRICT_FLAGS})
     add_test(NAME vetted_link_test COMMAND vetted_link_test)
+
+    # The rule Finite must stop the build with fast math. The rest must not.
+    add_library(vetted_fast_math_error OBJECT EXCLUDE_FROM_ALL tests/vetted_fast_math_test.cc)
+    target_compile_definitions(vetted_fast_math_error PRIVATE USE_FINITE)
+    add_library(vetted_fast_math OBJECT tests/vetted_fast_math_test.cc)
+    foreach(target vetted_fast_math_error vetted_fast_math)
+        target_link_libraries(${target} PRIVATE vetted::vetted)
+        target_compile_options(${target} PRIVATE ${VETTED_FAST_MATH_FLAGS})
+    endforeach()
+    add_test(NAME vetted_fast_math_error
+        COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target vetted_fast_math_error)
+    set_tests_properties(vetted_fast_math_error PROPERTIES PASS_REGULAR_EXPRESSION "removes the rule Finite")
+    if(NOT MSVC)
+        # The flag that the message asks for gives the check back.
+        add_executable(vetted_fast_math_test tests/vetted_fast_math_test.cc)
+        target_link_libraries(vetted_fast_math_test PRIVATE vetted::vetted)
+        target_compile_definitions(vetted_fast_math_test PRIVATE USE_FINITE)
+        target_compile_options(vetted_fast_math_test PRIVATE ${VETTED_FAST_MATH_FLAGS} -fno-finite-math-only)
+        add_test(NAME vetted_fast_math_test COMMAND vetted_fast_math_test)
+    endif()
 
     add_test(NAME check_version COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_version.cmake)
     # The test checks that the version macros in the header match project().
