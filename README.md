@@ -571,6 +571,14 @@ Yes. A `Validated<std::string, ...>` converts to `const std::string&` and to
 `std::string_view`, with no copy. If a function has an overload for each one,
 the call is ambiguous. Pass `name.get()`.
 
+### Can two versions be in one program?
+
+Yes, from 0.7.0. A library that you use can have its own copy of `vetted.hpp`, and
+each part of the program then runs the rules that it was built with. The version
+is in the name of each type, so a type from one version is not the type from
+another. If you pass one to a library that was built with another version, the
+linker says "undefined reference". Build both with the same version.
+
 ### Can I build with exceptions disabled?
 
 Yes, if you use only the functions that do not throw, such as `try_from`,

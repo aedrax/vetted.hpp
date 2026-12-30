@@ -38,6 +38,11 @@ next version.
 - A type with the rule `Secret` does not convert by itself to a type without it.
   It did in 0.6.1, and the other type printed the value. Write `Text{password}`.
 
+- Every type is in an inline namespace with the version: `vetted::v0_7_0`. Your
+  code still writes `vetted::`. But a forward declaration of a type in
+  `namespace vetted` no longer works, so include the header. A function that takes
+  a `Validated` links only with code that has the same version.
+
 ### Added
 
 - A validated container reads like its `T`: a range-based `for`, `[]`,
@@ -59,6 +64,9 @@ next version.
 
 ### Fixed
 
+- Two versions of the header in one program no longer mix. Before, a program with
+  a library that had its own copy could run the rules of the wrong version, and
+  nothing warned.
 - A null `const char*` fails. Before, `Port::parse(std::getenv("PORT"))` stopped
   the program if the variable was not set, and `try_from` of a string type threw.
 - The example of `Satisfies` in the README had a lambda in the `using` line. In a

@@ -3,7 +3,8 @@
 1. Set the version in `CMakeLists.txt`, `include/vetted.hpp`, `README.md` and
    `packaging/vcpkg/vetted-hpp/vcpkg.json`. In `CHANGELOG.md`, change
    `Unreleased` to the version and the date. The Conan recipe reads the version
-   from `CMakeLists.txt`.
+   from `CMakeLists.txt`. In the header, the version is in the macros and in the
+   name of the inline namespace.
 2. Compare them with the tag that you are about to make. This names each file
    that is different:
 

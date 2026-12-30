@@ -25,7 +25,8 @@
 // Everything lives in namespace vetted. Requires C++20.
 #pragma once
 
-// The version of this header. CMakeLists.txt gives the same version in project().
+// The version of this header. CMakeLists.txt gives the same version in project(),
+// and the inline namespace below has it too.
 #define VETTED_VERSION_MAJOR 0
 #define VETTED_VERSION_MINOR 7
 #define VETTED_VERSION_PATCH 0
@@ -68,6 +69,12 @@
 #endif
 
 namespace vetted {
+
+// The version is in the name of every type, so two versions of this header can
+// be in one program: yours, and one inside a library that you use. With the same
+// names, the linker keeps one of the two rules for both. In your code the name
+// is vetted::Validated.
+inline namespace v0_7_0 {
 
 // ============================================================================
 // Validated<T, Rules...>
@@ -2133,6 +2140,7 @@ using Common = typename detail::common_of<First, More...>::type;
 template <typename First, typename... More>
 using Either = typename detail::either<First, More...>::type;
 
+}  // namespace v0_7_0
 }  // namespace vetted
 
 // ============================================================================

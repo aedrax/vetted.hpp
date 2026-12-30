@@ -26,6 +26,8 @@ read_first(major include/vetted.hpp "VETTED_VERSION_MAJOR ([0-9]+)")
 read_first(minor include/vetted.hpp "VETTED_VERSION_MINOR ([0-9]+)")
 read_first(patch include/vetted.hpp "VETTED_VERSION_PATCH ([0-9]+)")
 expect("VETTED_VERSION in include/vetted.hpp" "${major}.${minor}.${patch}" "${version}")
+read_first(namespace include/vetted.hpp "\ninline namespace ([a-z0-9_]+) {")
+expect("The inline namespace in include/vetted.hpp" "${namespace}" "v${major}_${minor}_${patch}")
 
 read_first(git_tag README.md "GIT_TAG ([^)]+)\\)")
 expect("GIT_TAG in README.md" "${git_tag}" "v${version}")
