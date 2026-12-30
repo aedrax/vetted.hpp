@@ -158,9 +158,25 @@ constexpr bool is_utf8(It it, It end);
 // The most bytes of a text value that a message shows.
 inline constexpr std::size_t shown_bytes = 100;
 
+// The number of bytes in the character at the start of s, if a log must not show
+// it, or 0. That is a control character (U+0000..U+001F, U+007F..U+009F), a line
+// or paragraph separator (U+2028, U+2029), or a character that changes the
+// direction of the text after it (U+061C, U+200E, U+200F, U+202A..U+202E,
+// U+2066..U+2069). s is well-formed UTF-8.
+constexpr std::size_t hidden_character(std::string_view s) {
+    const auto byte = [&](std::size_t i) { return i < s.size() ? static_cast<unsigned char>(s[i]) : 0u; };
+    const auto in = [](unsigned b, unsigned lo, unsigned hi) { return b >= lo && b <= hi; };
+    if (byte(0) < 0x20 || byte(0) == 0x7F) return 1;
+    if (byte(0) == 0xC2 && in(byte(1), 0x80, 0x9F)) return 2;
+    if (byte(0) == 0xD8 && byte(1) == 0x9C) return 2;
+    if (byte(0) != 0xE2) return 0;
+    if (byte(1) == 0x80 && (in(byte(2), 0x8E, 0x8F) || in(byte(2), 0xA8, 0xAE))) return 3;
+    return byte(1) == 0x81 && in(byte(2), 0xA6, 0xA9) ? 3 : 0;
+}
+
 // Text in quotes, for the error messages. The text can come from outside, so
 // a newline must not start a new line in a log, and an escape code must not
-// reach a terminal. Control characters, quotes and backslashes are escaped,
+// reach a terminal. Each hidden_character, quote and backslash is escaped,
 // and so is each byte above 0x7F if the text is not well-formed UTF-8. Text
 // that is longer than `limit` is cut, and its size follows. `mark` is the quote.
 inline std::string quoted(std::string_view s, std::size_t limit = std::string_view::npos, char mark = '"') {
@@ -175,16 +191,15 @@ inline std::string quoted(std::string_view s, std::size_t limit = std::string_vi
     }
     const bool utf8 = is_utf8(shown.begin(), shown.end());
     std::string out(1, mark);
+    std::size_t hidden_end = 0;   // the end of the last hidden character
     for (std::size_t i = 0; i < shown.size(); ++i) {
         const unsigned char c = byte(shown[i]);
-        // U+0080..U+009F are control characters too. In UTF-8 they start with C2.
-        const bool c1 = c == 0xC2 && i + 1 < shown.size() && byte(shown[i + 1]) < 0xA0;
-        const bool after_c1 = i > 0 && byte(shown[i - 1]) == 0xC2 && c < 0xA0;
+        if (i >= hidden_end) hidden_end = i + hidden_character(shown.substr(i));
         if (c == '\n') out += "\\n";
         else if (c == '\r') out += "\\r";
         else if (c == '\t') out += "\\t";
         else if (shown[i] == mark || c == '\\') { out += '\\'; out += shown[i]; }
-        else if (c < 0x20 || c == 0x7F || (c > 0x7F && (!utf8 || c1 || after_c1))) {
+        else if (i < hidden_end || (c > 0x7F && !utf8)) {
             constexpr std::string_view hex = "0123456789ABCDEF";
             out += "\\x";
             out += hex[c >> 4];

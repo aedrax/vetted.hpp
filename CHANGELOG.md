@@ -71,6 +71,8 @@ next version.
   nothing warned.
 - A null `const char*` fails. Before, `Port::parse(std::getenv("PORT"))` stopped
   the program if the variable was not set, and `try_from` of a string type threw.
+- A message escapes the Unicode line separators and the characters that change the
+  text direction. Before, only control characters were escaped.
 - `InVar` finds the value in a `std::set` or a `std::unordered_set` by its key.
   Before, it read every element: more than 1 ms for 100,000 of them. The message
   of a long list is cut. Before, it had every value.

@@ -410,8 +410,11 @@ text from outside as it is. A type with the rule `Secret` does not call it.
 
 Text can come from an attacker, so a message escapes control characters,
 quotes and backslashes: a newline prints as `\n`, and an escape code as
-`\x1B`. Bytes above `0x7F` stay if the text is well-formed UTF-8. Text over 100
-bytes is cut, and its size follows: `value "aaa..."... (5000 bytes)`.
+`\x1B`. It also escapes the Unicode line separators (U+2028, U+2029) and the
+characters that change the text direction, such as U+202E, because a log can show
+text with those in another order. Other bytes above `0x7F` stay if the text is
+well-formed UTF-8. Text over 100 bytes is cut, and its size follows:
+`value "aaa..."... (5000 bytes)`.
 
 `Secret` is a rule that always passes. The messages of a type that has it do
 not show the value, and neither do the messages of a type that a value of it

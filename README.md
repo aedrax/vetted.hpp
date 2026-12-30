@@ -199,8 +199,9 @@ auto reason   = Quantity::violation(raw);   // "value 65537: expected representa
 auto percent  = Percent::try_from(3.99);    // nullopt, not 3
 ```
 
-The message is safe to log. Control characters in text are escaped, text over
-100 bytes is cut, and a type with the rule `Secret` does not show its value:
+The message is safe to log. In text, control characters, line separators and the
+characters that change the text direction are escaped. Text over 100 bytes is cut,
+and a type with the rule `Secret` does not show its value:
 
 ```cpp
 using Password = Validated<std::string, Secret, SizeAtLeast<8>>;

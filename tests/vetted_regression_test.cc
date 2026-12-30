@@ -369,6 +369,12 @@ void test_safe_messages() {
     CHECK(shown("caf\xC3\xA9") == "value \"caf\xC3\xA9\"");
     CHECK(shown("\xC2\x9B" "31m \xC2\xA9") == "value \"\\xC2\\x9B31m \xC2\xA9\"");
     CHECK(shown("caf\xE9") == "value \"caf\\xE9\"");
+    // So do the line separators (U+2028) and what changes the text direction
+    // (U+202E). The characters next to them stay (U+2027, U+202F).
+    CHECK(shown("a\xE2\x80\xA8" "b") == "value \"a\\xE2\\x80\\xA8b\"");
+    CHECK(shown("\xE2\x80\xAE" "gpj.exe") == "value \"\\xE2\\x80\\xAEgpj.exe\"");
+    CHECK(shown("\xD8\x9C\xE2\x81\xA9") == "value \"\\xD8\\x9C\\xE2\\x81\\xA9\"");
+    CHECK(shown("\xE2\x80\xA7\xE2\x80\xAF") == "value \"\xE2\x80\xA7\xE2\x80\xAF\"");
 
     // Long text is cut, and not in the middle of a character.
     const std::string hundred(100, 'x');
