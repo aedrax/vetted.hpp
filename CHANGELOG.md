@@ -62,6 +62,10 @@ next version.
 - A rule that does not fit `T` is an error at the `using` line, and not at the first
   use: `Validated<std::string, Positive>`. So declare the operators of a type of your
   own, such as its `<=`, before that line.
+- A rule with a function that takes an `int` does not compile for a `double` or an
+  `int64_t`. C++ cut the number before the call, so 4294967297 passed as a 1, and 100.9
+  as a 100. This applies to `Satisfies<f, "text">` and to a rule of your own. Let the
+  function take a type that holds every number of the `T`, or `auto`.
 - Every type is in an inline namespace with the version: `vetted::v0_7_0`. Your
   code still writes `vetted::`. But a forward declaration of a type in
   `namespace vetted` no longer works, so include the header. A function that takes

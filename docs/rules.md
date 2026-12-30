@@ -19,6 +19,10 @@ This one accepts any type at the `using` line, and `Validated<std::string, Power
 is an error only when you make a value. To stop at the `using` line, say what the
 type must have: `passes(std::integral auto v)`.
 
+A parameter with a type of its own must hold every number of the `T`. `passes(int n)`
+does not compile for a `double` or an `int64_t`, because C++ would cut the number
+before the call. The same applies to the function of a `Satisfies`.
+
 A rule can take parameters. Give each parameter as a `static constexpr`
 member, so code can read it (see [Reading the rules of a type](#reading-the-rules-of-a-type)):
 

@@ -321,6 +321,9 @@ constexpr bool solo_or_pairs(int players) { return players == 1 || players % 2 =
 using PlayerCount = Validated<int, Satisfies<solo_or_pairs, "1 or an even number">>;
 ```
 
+The parameter must hold every number of the `T`. This function does not compile for
+a `double` or an `int64_t`, because C++ would cut the number before the call.
+
 A lambda works too, but give it a name in a header: `inline constexpr auto
 solo_or_pairs = [](int players) { ... };`. A lambda written in the `using` line
 makes a different type in each `.cc` file. Then a function that takes a

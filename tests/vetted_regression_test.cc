@@ -897,6 +897,19 @@ static_assert(!fit<std::vector<std::string>, Each<Positive>> && fit<std::vector<
 constexpr bool is_even(int n) { return n % 2 == 0; }
 static_assert(!fit<std::string, Satisfies<[](int n) { return n % 2 == 0; }, "even">>);
 static_assert(!fit<std::string, Satisfies<is_even, "even">> && fit<int, Satisfies<is_even, "even">> && fit<Validated<int, Positive>, Satisfies<is_even, "even">>);
+// A function with an int parameter gets a long or a double cut down to an int. So
+// 4294967297 passed as a 1, and 100.9 as a 100.
+struct SmallInt {
+    static constexpr bool passes(const int& n) noexcept { return n < 100; }
+    static std::string requirement() { return "< 100"; }
+};
+constexpr bool is_small(double n) { return n < 100; }
+static_assert(fit<int, SmallInt> && fit<int16_t, SmallInt, Satisfies<is_even, "even">> && fit<bool, SmallInt> && fit<char, SmallInt>);
+static_assert(!fit<int64_t, SmallInt> && !fit<unsigned, SmallInt> && !fit<double, SmallInt> && !fit<double, Not<SmallInt>> && !fit<int64_t, AnyOf<Even, SmallInt>>);
+static_assert(!fit<int64_t, Satisfies<is_even, "even">> && !fit<double, Satisfies<[](const int& n) noexcept { return n % 2 == 0; }, "even">>);
+static_assert(!fit<std::vector<double>, Each<SmallInt>> && !fit<std::vector<Validated<double>>, Each<SmallInt>> && fit<std::vector<Validated<int>>, Each<SmallInt>>);
+static_assert(fit<int, Satisfies<is_small, "< 100">> && fit<float, Satisfies<is_small, "< 100">> && !fit<int64_t, Satisfies<is_small, "< 100">>);
+static_assert(fit<int64_t, Satisfies<[](auto n) { return n % 2 == 0; }, "even">>);
 // Bits of an enum class with operators of its own, and of two integers that do not
 // have the same sign. (The tests build with -Wsign-conversion.)
 using std::filesystem::perms;

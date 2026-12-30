@@ -130,6 +130,34 @@ inline namespace v0_7_0 {
 // so a moved-from Validated<std::string, NonEmpty> can be empty. Assign to it
 // or destroy it, and do not read it. A trivially copyable T is not affected.
 
+namespace detail {
+
+// The T of a Validated (see below). Any other type stays as it is.
+template <typename V>
+struct held {
+    using type = V;
+};
+
+// True if a function with a parameter P gets every V as it is. C++ passes a long or a
+// double to a function that takes an int, but it cuts the number first, so a rule
+// would check another number than the one that Validated keeps. The braces in P{v}
+// do not allow that. They also do not allow an int for a double, which has each int.
+template <typename V, typename P>
+concept takes_every =
+    (!std::is_arithmetic_v<V> && !std::is_enum_v<V>) || !std::is_arithmetic_v<P> || requires(const V& v) { P{v}; } ||
+    (std::is_integral_v<V> && std::is_floating_point_v<P> && std::numeric_limits<V>::digits <= std::numeric_limits<P>::digits);
+template <typename V, typename R, typename P>
+std::bool_constant<takes_every<typename held<V>::type, std::remove_cvref_t<P>>> gets_every(R (*)(P));
+template <typename V, typename F, typename R, typename P>
+std::bool_constant<takes_every<typename held<V>::type, std::remove_cvref_t<P>>> gets_every(R (F::*)(P) const);
+
+// True if Rule::passes can get another number than the V. False for a template, such
+// as passes(auto v), because its parameter has the type of the value.
+template <typename Rule, typename V>
+concept cuts = requires { requires !decltype(gets_every<V>(&Rule::passes))::value; };
+
+}  // namespace detail
+
 // What a Rule for values of type T must provide. The check is compile-time
 // only, so it costs nothing at runtime. A struct that fails it is rejected at
 // the `using Quantity = Validated<...>` line, with a message that names the
@@ -138,7 +166,7 @@ template <typename Rule, typename T>
 concept RuleFor = requires(T v) {
     { Rule::passes(v) } -> std::convertible_to<bool>;
     { Rule::requirement() } -> std::convertible_to<std::string>;
-};
+} && !detail::cuts<Rule, T>;
 
 // Deliberately NOT constexpr. Calling it during constant evaluation is a
 // compile error, and clang/gcc print the template argument in the diagnostic,
@@ -161,6 +189,10 @@ template <typename V>
 constexpr bool is_validated = false;
 template <typename T, RuleFor<T>... Rules>
 constexpr bool is_validated<Validated<T, Rules...>> = true;
+template <typename T, RuleFor<T>... Rules>
+struct held<Validated<T, Rules...>> {
+    using type = T;
+};
 
 template <typename It>
 constexpr bool is_utf8(It it, It end);
@@ -1260,7 +1292,7 @@ constexpr const V& bare(const V& v) { return v; }
 template <typename T, RuleFor<T>... Rules>
 constexpr const T& bare(const Validated<T, Rules...>& v) { return v.get(); }
 template <typename V>
-using bare_type = std::remove_cvref_t<decltype(bare(std::declval<const V&>()))>;
+using bare_type = typename held<std::remove_cvref_t<V>>::type;
 template <typename A, typename B>
 concept floats = std::is_arithmetic_v<bare_type<A>> && std::is_arithmetic_v<bare_type<B>> &&
                  (std::floating_point<bare_type<A>> || std::floating_point<bare_type<B>>);
@@ -1655,7 +1687,7 @@ namespace detail {
 // True if every rule takes a V. The rules use it as `const fits<Rule> auto& v`,
 // because GCC 11 and 12 can crash on a `requires fits<decltype(v), Rule>`.
 template <typename V, typename... Rules>
-concept fits = requires(const V& v) { (void(Rules::passes(v)), ...); };
+concept fits = requires(const V& v) { (void(Rules::passes(v)), ...); } && (!cuts<Rules, V> && ...);
 
 // True if the function or lambda of a Satisfies takes a V. Always true for a lambda
 // with an `auto` parameter: this test would compile its body here, and the body can
@@ -1663,8 +1695,13 @@ concept fits = requires(const V& v) { (void(Rules::passes(v)), ...); };
 template <typename F>
 concept one_signature = !std::is_class_v<F> || requires { &F::operator(); };
 template <typename V, auto Predicate>
+concept predicate_cuts =
+    requires { requires !decltype(gets_every<V>(Predicate))::value; } ||
+    requires { requires !decltype(gets_every<V>(&std::remove_cv_t<decltype(Predicate)>::operator()))::value; };
+template <typename V, auto Predicate>
 concept predicate_fits =
-    !testable<V> || !one_signature<std::remove_cv_t<decltype(Predicate)>> || requires(const V& v) { Predicate(v); };
+    !testable<V> || !one_signature<std::remove_cv_t<decltype(Predicate)>> ||
+    (requires(const V& v) { Predicate(v); } && !predicate_cuts<V, Predicate>);
 
 // The word that joins the parts of a rule in its message.
 enum class joined_by { nothing, and_, or_ };
@@ -2528,6 +2565,9 @@ struct OnlyCharsVar {
 //
 //     constexpr bool solo_or_pairs(int n) { return n == 1 || n % 2 == 0; }
 //     using PlayerCount = Validated<int, Satisfies<solo_or_pairs, "1 or an even number">>;
+//
+// The parameter must take every number of the T. This function does not compile for a
+// double, because C++ would cut 2.5 to 2 before the call.
 //
 // A lambda in the `using` line makes a different type in each .cc file, so a
 // function that takes one cannot be called from another file: "undefined
