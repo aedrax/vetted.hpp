@@ -1372,7 +1372,10 @@ concept has_elements = !testable<C> || requires(const C& c) { std::begin(c); std
 template <typename P>
 concept has_null = !testable<P> || has_equal<P, std::nullptr_t>;
 template <typename C>
-concept has_bytes = has_elements<C> && requires(const C& c) { static_cast<unsigned char>(*std::begin(c)); };
+concept has_bytes = has_elements<C> && requires(const C& c) {
+    static_cast<unsigned char>(*std::begin(c));
+    requires sizeof(*std::begin(c)) == 1 && !std::is_same_v<std::remove_cvref_t<decltype(*std::begin(c))>, bool>;
+};
 template <typename V>
 concept bare_number = number<bare_type<V>>;
 template <typename V>
@@ -2227,6 +2230,7 @@ struct Uuid {
 // off the wire.
 struct Utf8 {
     static constexpr bool passes(const detail::has_bytes auto& bytes) { return detail::is_utf8(std::begin(bytes), std::end(bytes)); }
+    static constexpr bool passes(std::string_view s) { return detail::is_utf8(s.begin(), s.end()); }   // a const char*
     static std::string requirement() { return "well-formed UTF-8"; }
 };
 

@@ -125,6 +125,8 @@ next version.
 - `InVar` finds the value in a `std::set` or a `std::unordered_set` by its key.
   Before, it read every element: more than 1 ms for 100,000 of them. The message
   of a long list is cut. Before, it had every value.
+- `Utf8` does not compile for a `std::wstring` or a list of `int`. Before, it cut each
+  element down to one byte. It does compile for a `const char*` now.
 - The header compiles in C++23 after code that defines a macro `check`, such as
   Unreal Engine. There, write `(Quantity::check)(v)`.
 - The example of `Satisfies` in the README had a lambda in the `using` line. In a

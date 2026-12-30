@@ -893,6 +893,10 @@ static_assert(!fit<std::vector<std::string>, Each<Positive>> && fit<std::vector<
 constexpr bool is_even(int n) { return n % 2 == 0; }
 static_assert(!fit<std::string, Satisfies<[](int n) { return n % 2 == 0; }, "even">>);
 static_assert(!fit<std::string, Satisfies<is_even, "even">> && fit<int, Satisfies<is_even, "even">> && fit<Validated<int, Positive>, Satisfies<is_even, "even">>);
+// Utf8 reads bytes. It cut a wchar_t or an int down to one.
+static_assert(!fit<std::wstring, Utf8> && !fit<std::vector<int>, Utf8> && !fit<std::vector<double>, Utf8> && !fit<std::vector<bool>, Utf8>);
+static_assert(fit<std::string, Utf8> && fit<std::span<const std::byte>, Utf8> && fit<std::vector<signed char>, Utf8> && fit<char[4], Utf8>);
+static_assert(Validated<const char*, NotNull, Utf8>::try_from("h\u00e9") && !Validated<const char*, NotNull, Utf8>::try_from("\xE9"));
 static_assert(fit<double, Positive, Finite, Between<0, 1>, In<1, 2>, AtMostVar<limit>> && fit<std::chrono::seconds, AtMostVar<timeout>>);
 static_assert(fit<std::unique_ptr<int>, NotNull, AnyOf<NotNull, Not<NotNull>>, Named<NotNull, "x">, Secret, Tag<"x">>);
 
