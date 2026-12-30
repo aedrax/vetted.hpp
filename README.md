@@ -262,7 +262,7 @@ vectors, arrays, spans.
 | `SizeIs<N>`, `SizeAtLeast<N>`, `SizeAtMost<N>` | `size()` compared with `N` |
 | `SizeBetween<Lo, Hi>` | both bounds inclusive |
 | `Each<R>` | every element passes `R`, for example `Each<Between<0, 100>>`. The message has the index of the element that fails, from 0. |
-| `Sorted` | ascending, equal neighbours allowed |
+| `Sorted` | ascending, equal neighbors allowed |
 | `Unique` | no two elements equal. Compares every pair, so put a size limit before it: `SizeAtMost<1000>, Unique`. |
 
 For text, any `T` that converts to `std::string_view`. The named shapes check

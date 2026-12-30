@@ -1935,7 +1935,7 @@ struct Each {
     }
 };
 
-// Ascending, equal neighbours allowed. Add Unique for strictly ascending.
+// Ascending, equal neighbors allowed. Add Unique for strictly ascending.
 // A hand-written loop, because <algorithm> alone would be a third of the
 // compile time of this header.
 struct Sorted {
