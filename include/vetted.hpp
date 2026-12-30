@@ -1847,6 +1847,19 @@ constexpr auto current(const V& var) {
     }
 }
 
+// A set that finds a V by its key: std::set, std::unordered_set, and so on. V is
+// the type of the key, or both are text. With another number, find() would
+// convert it: -1 is in a std::set<unsigned> that has 4294967295.
+template <typename C, typename V>
+concept finds = requires(const C& c, const V& v) {
+    requires std::same_as<typename C::key_type, typename C::value_type>;
+    requires std::same_as<V, typename C::key_type> || (text<V> && text<typename C::key_type>);
+    c.find(v) == c.end();
+};
+
+// The most bytes of a list of values that a message shows, before the last one.
+inline constexpr std::size_t shown_list_bytes = 500;
+
 }  // namespace detail
 
 template <auto& Min>
@@ -1932,10 +1945,19 @@ struct HasBitsVar {
 };
 
 // Passes if the value is in the container that Allowed names. Any container
-// you can iterate: std::vector, std::array, std::set, and so on.
+// you can iterate: std::vector, std::array, std::set, and so on. A set finds the
+// value by its key. Any other container is read from the start. The message shows
+// the first values if the list is long: "one of {1 2 3 ... (1000 values)}".
 template <auto& Allowed>
 struct InVar {
     static constexpr bool passes(const auto& v) {
+        if constexpr (detail::finds<std::remove_cvref_t<decltype(Allowed)>, std::remove_cvref_t<decltype(v)>>) {
+            // The set can have a comparison of its own, and a std::set finds a NaN
+            // that it does not have. So the value that it finds must be equal too.
+            const auto found = Allowed.find(v);
+            if (found == Allowed.end()) return false;
+            if (detail::equal(v, *found)) return true;
+        }
         for (const auto& a : Allowed) {
             if (detail::equal(v, a)) return true;
         }
@@ -1943,7 +1965,14 @@ struct InVar {
     }
     static std::string requirement() {
         std::string s = "one of {";
-        for (const auto& a : Allowed) s += detail::to_text(a) + " ";
+        for (const auto& a : Allowed) {
+            if (s.size() > detail::shown_list_bytes) {
+                s += "... ";
+                if constexpr (requires { std::size(Allowed); }) s += "(" + std::to_string(std::size(Allowed)) + " values) ";
+                break;
+            }
+            s += detail::to_text(a) + " ";
+        }
         if (s.back() == ' ') s.back() = '}'; else s += '}';
         return s;
     }

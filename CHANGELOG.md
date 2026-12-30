@@ -71,6 +71,9 @@ next version.
   nothing warned.
 - A null `const char*` fails. Before, `Port::parse(std::getenv("PORT"))` stopped
   the program if the variable was not set, and `try_from` of a string type threw.
+- `InVar` finds the value in a `std::set` or a `std::unordered_set` by its key.
+  Before, it read every element: more than 1 ms for 100,000 of them. The message
+  of a long list is cut. Before, it had every value.
 - The example of `Satisfies` in the README had a lambda in the `using` line. In a
   header, such a type is a different one in each `.cc` file, and a function that
   takes it does not link. The example has a named function now. If you copied it,

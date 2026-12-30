@@ -9,11 +9,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
 #include <optional>
 #include <ratio>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -578,6 +580,47 @@ void test_null() {
     CHECK(Validated<std::string, NonEmpty, SizeAtMost<2>>::violations("ann") == std::vector<std::string>{"value \"ann\": expected of size <= 2"});
 }
 
+// ---------------------------------------------------------------------------
+// 12. InVar in a long list: a set finds the value, and the message is short
+// ---------------------------------------------------------------------------
+
+int comparisons = 0;
+struct CountingLess {
+    bool operator()(int a, int b) const { ++comparisons; return a < b; }
+};
+struct AnyCase {   // "ABC" and "abc" are the same key
+    static char lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; }
+    bool operator()(const std::string& a, const std::string& b) const {
+        return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(),
+                                            [](char x, char y) { return lower(x) < lower(y); });
+    }
+};
+std::set<int, CountingLess> many_ids;
+std::vector<int> few_ids{1, 2, 3}, no_ids;
+std::set<double> gains{1.0, 2.0};
+std::set<unsigned> counters{4294967295u};
+std::set<std::string, AnyCase> names{"abc"};
+std::set<std::string, std::less<>> tags{"new", "hot"};
+
+void test_long_list() {
+    for (int i = 0; i < 10000; ++i) many_ids.insert(100000 + i);
+    using Id = Validated<int, InVar<many_ids>>;
+    comparisons = 0;
+    CHECK(Id::try_from(109999) && !Id::try_from(5) && comparisons < 100);
+    const std::string reason = Id::violation(5).value();
+    CHECK(reason.starts_with("value 5: expected one of {100000 100001 ") && reason.ends_with(" ... (10000 values)}"));
+    CHECK(reason.size() < 600);
+    CHECK(InVar<few_ids>::requirement() == "one of {1 2 3}" && InVar<no_ids>::requirement() == "one of {}");
+
+    // A set gives the same answer as a list does.
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    CHECK(InVar<gains>::passes(1.0) && !InVar<gains>::passes(1.5) && !InVar<gains>::passes(nan));
+    CHECK(!InVar<counters>::passes(-1) && InVar<counters>::passes(4294967295u) && InVar<counters>::passes(4294967295ll));
+    CHECK(InVar<names>::passes(std::string("abc")) && !InVar<names>::passes(std::string("ABC")));
+    CHECK(InVar<tags>::passes(std::string_view("new")) && !InVar<tags>::passes(std::string_view("old")));
+    CHECK(InVar<tags>::passes("hot") && NotInVar<tags>::passes("old"));
+}
+
 }  // namespace
 
 int main() {
@@ -592,6 +635,7 @@ int main() {
     test_order_without_three_way();
     test_secret_stays();
     test_null();
+    test_long_list();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

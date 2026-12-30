@@ -242,6 +242,11 @@ allowed values. The text rules take anything that converts to
 `std::string_view`. A `std::atomic` works everywhere a number does. The rule
 reads it with `load()`.
 
+`InVar` finds the value in a `std::set` or a `std::unordered_set` by its key, if the
+elements have the type `T`. It reads any other container from the start, so use a
+set for a list with thousands of values. The message shows the first 500 bytes of a
+long list, and then the number of values: `one of {1 2 3 ... (100000 values)}`.
+
 Four things to know:
 
 - **The check runs once, when the value is built.** A value built before the
