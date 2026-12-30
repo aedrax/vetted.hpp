@@ -33,6 +33,8 @@
 template class vetted::Validated<int, vetted::Positive>;
 template class vetted::Validated<double, vetted::Finite>;
 template class vetted::Validated<const char*, vetted::NotNull>;
+template class vetted::Validated<std::shared_ptr<const int>, vetted::NotNull>;
+template class vetted::Validated<std::unique_ptr<const int>, vetted::NotNull>;
 template class vetted::Validated<std::string, vetted::NonEmpty>;
 template class vetted::Validated<std::string, vetted::Secret>;
 template class vetted::Validated<std::string_view, vetted::NonEmpty>;
@@ -569,6 +571,72 @@ void test_not_blank() {
     CHECK(Validated<std::string, NotBlank>::violation("  ") == "value \"  \": expected not blank");
 }
 
+// ---------------------------------------------------------------------------
+// 13. Conversions between types with a related T
+// ---------------------------------------------------------------------------
+
+using NameText = Validated<std::string, NonEmpty, SizeAtMost<40>>;
+using NameView = Validated<std::string_view, NonEmpty, SizeAtMost<40>>;
+using AnyView = Validated<std::string_view, NonEmpty>;
+template <typename From, typename To>
+constexpr bool converts = std::is_convertible_v<From, To>;
+
+// A std::string_view of a std::string, if the rules allow it. Not back, because that copies.
+static_assert(converts<NameText, NameView> && converts<const NameText&, AnyView> && !converts<NameView, NameText>);
+static_assert(!converts<Validated<std::string, NonEmpty>, NameView>);   // SizeAtMost<40> is not proven
+static_assert(std::is_constructible_v<NameView, Validated<std::string, NonEmpty>>);
+static_assert(!converts<NameText::With<Secret>, NameView> && converts<NameText::With<Secret>, NameView::With<Secret>>);
+static_assert(!converts<std::string, NameView> && !converts<std::string_view, NameView>);
+
+struct Animal { int legs = 4; };
+struct Collar { int id = 0; };
+struct Dog : Collar, Animal {};   // the Animal in a Dog has another address
+template <typename Pointer, typename... More>
+using Owned = Validated<Pointer, NotNull, More...>;
+
+static_assert(converts<Owned<Dog*>, Owned<const Dog*>> && !converts<Owned<const Dog*>, Owned<Dog*>>);
+static_assert(converts<Owned<Dog*>, Owned<const Animal*>> && !converts<Owned<Animal*>, Owned<Dog*>>);
+static_assert(converts<Owned<std::shared_ptr<Dog>>, Owned<std::shared_ptr<const Animal>>>);
+static_assert(converts<Owned<std::unique_ptr<Dog>>, Owned<std::unique_ptr<const Dog>>>);
+static_assert(!converts<const Owned<std::unique_ptr<Dog>>&, Owned<std::unique_ptr<const Dog>>>);   // needs a move
+static_assert(!converts<Validated<Dog*, Tag<"x">>, Owned<const Dog*>>);    // NotNull is not proven
+static_assert(converts<Owned<Dog*, Tag<"pet">>, Owned<const Dog*, Tag<"pet">>> && !converts<Owned<Dog*>, Owned<const Dog*, Tag<"pet">>>);
+
+// Any other rule can give another answer for the pointer after the conversion.
+struct IsDog {
+    static constexpr bool passes(const auto* p) { return std::same_as<std::remove_cvref_t<decltype(*p)>, Dog>; }
+    static std::string requirement() { return "a dog"; }
+};
+static_assert(converts<Owned<Dog*, IsDog>, Owned<const Animal*>> && !converts<Owned<Dog*, IsDog>, Owned<const Animal*, IsDog>>);
+
+// Numbers do not convert by themselves, also if every value fits.
+static_assert(!converts<Validated<int, Positive>, Validated<int16_t, Positive>> && !converts<Validated<int16_t, Positive>, Validated<int, Positive>>);
+
+std::size_t view_size(NameView name) { return name.size(); }
+int legs(Owned<const Animal*> animal) { return animal->legs; }
+
+void test_related() {
+    const NameText ann{"ann"};
+    CHECK(view_size(ann) == 3 && NameView{ann}.data() == ann.data());   // no copy
+    CHECK(NameView::try_from(Validated<std::string, NonEmpty>{std::string(41, 'x')}) == std::nullopt);
+
+    Dog dog;
+    dog.legs = 3;
+    CHECK(legs(Owned<Dog*>{&dog}) == 3 && Owned<const Animal*>{Owned<Dog*>{&dog}} == static_cast<Animal*>(&dog));
+    const Owned<std::shared_ptr<Dog>> shared{std::make_shared<Dog>()};
+    const Owned<std::shared_ptr<const Animal>> animal = shared;
+    CHECK(shared.get().use_count() == 2 && animal->legs == 4);
+    Owned<std::unique_ptr<Dog>> unique{std::make_unique<Dog>()};
+    const Owned<std::unique_ptr<const Dog>> fixed = std::move(unique);
+    CHECK(fixed->legs == 4 && unique.get() == nullptr);
+
+    // A validated string compares with a validated std::string_view.
+    const NameView same{"ann"}, later{"bob"};
+    CHECK(ann == same && same == ann && ann != later && ann < later && later > ann && (ann <=> same) == 0);
+    std::vector<NameText> names{NameText{"bob"}, ann};
+    CHECK(std::ranges::find(names, same) == names.begin() + 1);
+}
+
 }  // namespace
 
 int main() {
@@ -588,6 +656,7 @@ int main() {
     test_own_text();
     test_time_limit();
     test_not_blank();
+    test_related();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

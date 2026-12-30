@@ -43,8 +43,8 @@ greet(short_name);              // makes a Name: one copy of the string
 greet(std::move(short_name));   // moves the string
 ```
 
-If that matters, let the function take the type that you have, or a template
-parameter.
+If that matters, let the function take a `Validated<std::string_view, NonEmpty>`. It
+accepts both types, and copies no text.
 
 ## A rule promises exactly what it says
 

@@ -34,6 +34,9 @@ next version.
   `violation` or `violations`. Such a line checks nothing.
 - Clang warns about a reference from `get()` on a temporary, if you keep the
   reference. GCC did before.
+- A validated `std::string` converts to a validated `std::string_view` with the same
+  rules. If a function has an overload for that and one for a plain
+  `std::string_view`, the call is now ambiguous. Pass `name.get()`.
 - A `char` in a message prints as a character: `value 'x'` was `value 120`.
 - A type with the rule `Secret` does not convert by itself to a type without it.
   It did in 0.6.1, and the other type printed the value. Write `Text{password}`.
@@ -57,6 +60,11 @@ next version.
   `value "abc": expected a whole number`. In C++23, `parse_check(text)` gives the
   value or that message.
 - A `Validated<std::string, ...>` takes a `std::string_view`, and copies the text.
+- A `Validated<std::string, ...>` goes where a `Validated<std::string_view, ...>` with
+  the same rules is expected, with no copy, and the two compare. In the same way, a
+  `Validated<Account*, NotNull>` goes where a `Validated<const Account*, NotNull>` is
+  expected. This works for a base class and for smart pointers too. See
+  [docs/rules.md](docs/rules.md#types-with-a-related-t).
 - The rule `NotBlank` rejects text that is empty or has only spaces, tabs and
   newlines.
 - The rule `Tag<"name">` makes two types with the same rules different, so a width

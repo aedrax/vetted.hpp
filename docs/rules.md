@@ -112,6 +112,28 @@ AtMost<100>` mean the same thing, but they are different types. So a
 `Validated<int, Between<0, 100>>`. The order of rules does not affect
 conversion.
 
+### Types with a related T
+
+The same applies in two cases where the `T` is not the same. The source must have
+every rule of the target, and the rule `Secret` must not get lost:
+
+- **A `std::string` to a `std::string_view`.** A `Validated<std::string, NonEmpty>`
+  goes where a `Validated<std::string_view, NonEmpty>` is expected, with no copy.
+  The view refers to the string, so do not keep it longer than the string. Clang
+  warns about the simple cases. The other direction is explicit, because it copies
+  the text.
+- **A pointer to a pointer to `const` or to a base class.** This works for raw
+  pointers, and for a `std::shared_ptr` or a `std::unique_ptr` (which must be
+  moved). The target can have only the rules `NotNull`, `Secret` and `Tag`, because
+  another rule can give another answer for the converted pointer. Drop the other
+  rules, or convert explicitly and run them again.
+
+Every other conversion is explicit, and runs all the rules of the target. That
+includes an `int16_t` to an `int`. If you write a rule for text, it must give the
+same answer for a `std::string` and for a `std::string_view` with the same text.
+
+A validated string and a validated `std::string_view` also compare with each other.
+
 ## Combining types
 
 `Both`, `Common` and `Either` make a type out of two or more types with the

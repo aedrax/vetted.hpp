@@ -114,7 +114,8 @@ inline namespace v0_7_0 {
 //     using GiftQuantity = Quantity::With<AtMost<5>>;
 //     using GiftPair     = Both<GiftQuantity, PairQuantity>;
 //
-// Between two Validated types with the same T, the rule lists decide the
+// Between two Validated types with the same T (or a std::string and a
+// std::string_view, or two related pointers), the rule lists decide the
 // conversion. If every rule of the target is in the source, conversion is
 // implicit and runs no check: a GiftQuantity is accepted wherever a Quantity is.
 // If not, it is explicit (Validated{other} or try_from(other)) and runs only the
@@ -423,6 +424,27 @@ concept other_value =
     (std::convertible_to<const U&, T> ? is_validated<U>
                                       : text<T> && text<U> && std::constructible_from<T, std::string_view>);
 
+// A std::string. A std::string_view of it has the same text, so it passes the
+// same rules.
+template <typename T>
+constexpr bool is_string = false;
+template <typename Allocator>
+constexpr bool is_string<std::basic_string<char, std::char_traits<char>, Allocator>> = true;
+
+// True for a rule that says the same about a pointer and about the pointer that it
+// converts to: NotNull, Secret and Tag. Another rule can read the object or the
+// address, and a pointer to a base class can give another answer.
+template <typename Rule>
+constexpr bool for_any_pointer = std::is_same_v<Rule, NotNull> || std::is_same_v<Rule, Secret>;
+
+// Two raw pointers, or two smart pointers of the same template with element types
+// that convert: an Account* and a const Account*, or a std::shared_ptr of each.
+template <typename From, typename To>
+constexpr bool both_pointers = std::is_pointer_v<From> && std::is_pointer_v<To>;
+template <template <typename...> typename Pointer, typename... From, typename... To>
+constexpr bool both_pointers<Pointer<From...>, Pointer<To...>> =
+    requires { requires std::convertible_to<typename Pointer<From...>::element_type*, typename Pointer<To...>::element_type*>; };
+
 // True if a cast of n to U keeps the value. For a floating-point n, that
 // means a whole number in range. NaN and infinity are not representable.
 template <std::integral U, number N>
@@ -464,11 +486,18 @@ class Validated {
     // True if NotNull is in the list of rules.
     static constexpr bool not_null = one_of<NotNull, Rules...>;
 
-    // True if a Validated<T, Proven...> converts by itself: it has every rule of
-    // this type, and the value does not lose the rule Secret.
-    template <typename... Proven>
+    // True if a Validated<From, Proven...> has every rule of this type, and does
+    // not lose the rule Secret.
+    template <typename From, typename... Proven>
+    static constexpr bool proves =
+        (one_of<Rules, Proven...> && ...) && (hides<T> || !detail::is_secret<Validated<From, Proven...>>);
+
+    // True if it also has the same T, or both are pointers. Then it converts by itself.
+    template <typename From, typename... Proven>
     static constexpr bool widens =
-        (one_of<Rules, Proven...> && ...) && (hides<T> || !detail::is_secret<Validated<T, Proven...>>);
+        proves<From, Proven...> &&
+        (std::is_same_v<From, T> || (detail::both_pointers<From, T> && std::is_convertible_v<From, T> &&
+                                     (detail::for_any_pointer<Rules> && ...)));
 
     // True if T is a class, and the rule Secret is not in the list.
     static constexpr bool open_class = std::is_class_v<T> && !hides<T>;
@@ -821,15 +850,23 @@ public:
     // Widening: the other type's rules include all of ours, so there is
     // nothing to check. Implicit, so the narrower type is accepted wherever
     // the wider one is. Takes the other value by value, so an rvalue is moved.
-    template <RuleFor<T>... Proven>
-        requires (widens<Proven...>)
-    constexpr Validated(Validated<T, Proven...> other) : value_(std::move(other.value_)) {}
+    // A pointer also converts to a pointer to const or to a base class, if the
+    // rules of this type are only NotNull, Secret and Tag.
+    template <typename From, RuleFor<From>... Proven>
+        requires (widens<From, Proven...>)
+    constexpr Validated(Validated<From, Proven...> other) : value_(std::move(other.value_)) {}
+
+    // The same from a std::string to a std::string_view. It refers to the string
+    // in `other`, so it takes a reference, and `other` must live longer.
+    template <typename From, RuleFor<From>... Proven>
+        requires (std::is_same_v<T, std::string_view> && detail::is_string<From> && proves<From, Proven...>)
+    constexpr Validated(const Validated<From, Proven...>& other VETTED_LIFETIMEBOUND) : value_(other.get()) {}
 
     // Narrowing: the other type lacks some of our rules, or it is a secret and
     // this type is not. Explicit, like the constructor from a raw T, and runs
     // only the rules it lacks.
     template <RuleFor<T>... Proven>
-        requires (!widens<Proven...>)
+        requires (!widens<T, Proven...>)
     constexpr explicit Validated(Validated<T, Proven...> other)
         : value_(checked_beyond<Proven...>(std::move(other.value_))) {}
 
@@ -914,8 +951,8 @@ public:
 // Comparisons for a T that is a class, such as std::string. A number compares
 // through its conversion to T. The operators of std::string are templates, and
 // templates do not see through a conversion. So these compare the values: a
-// Validated with another Validated of the same T, or with anything that T
-// compares with. They make a validated string work in std::sort and std::map.
+// Validated with another Validated, or with anything that T compares with. They
+// make a validated string work in std::sort and std::map.
 
 namespace detail {
 
@@ -955,9 +992,10 @@ constexpr auto order(const A& a, const B& b) {
 
 }  // namespace detail
 
-template <typename T, typename... A, typename... B>
-    requires (std::is_class_v<T> && requires(const T& v) { { v == v } -> std::convertible_to<bool>; })
-constexpr bool operator==(const Validated<T, A...>& a, const Validated<T, B...>& b) {
+template <typename T, typename... A, typename U, typename... B>
+    requires (std::is_class_v<T> && (std::same_as<T, U> || detail::other_operand<U, T>) &&
+              requires(const T& v, const U& u) { { v == u } -> std::convertible_to<bool>; })
+constexpr bool operator==(const Validated<T, A...>& a, const Validated<U, B...>& b) {
     return a.get() == b.get();
 }
 
@@ -968,9 +1006,10 @@ constexpr bool operator==(const Validated<T, A...>& a, const U& b) {
     return a.get() == b;
 }
 
-template <typename T, typename... A, typename... B>
-    requires (std::is_class_v<T> && (detail::has_three_way<T, T> || detail::has_less<T, T>))
-constexpr auto operator<=>(const Validated<T, A...>& a, const Validated<T, B...>& b) {
+template <typename T, typename... A, typename U, typename... B>
+    requires (std::is_class_v<T> && (std::same_as<T, U> || detail::other_operand<U, T>) &&
+              (detail::has_three_way<T, U> || detail::has_less<T, U>))
+constexpr auto operator<=>(const Validated<T, A...>& a, const Validated<U, B...>& b) {
     return detail::order(a.get(), b.get());
 }
 
@@ -1359,6 +1398,9 @@ struct Tag {
     static constexpr bool passes(const auto&) { return true; }
     static std::string requirement() { return "tagged " + detail::quoted(Name.view()); }
 };
+
+template <fixed_string Name>
+constexpr bool detail::for_any_pointer<Tag<Name>> = true;
 
 // Named combinations, so the intent reads at the use site.
 template <auto Lo, auto Hi>

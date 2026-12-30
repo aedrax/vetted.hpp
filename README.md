@@ -369,6 +369,18 @@ Rules are matched by type, so `Between<0, 100>` and the pair `AtLeast<0>,
 AtMost<100>` are different rules. The order of rules does not affect
 conversion.
 
+Two types with a different `T` convert in the same way in two cases: a
+`std::string` to a `std::string_view`, and a pointer to a pointer to `const` or to
+a base class. See [docs/rules.md](docs/rules.md#types-with-a-related-t).
+
+```cpp
+void greet(Validated<std::string_view, NonEmpty> name);
+void show(Validated<const Account*, NotNull> account);
+
+greet(name);      // a Validated<std::string, NonEmpty>: no copy, no check
+show(account);    // a Validated<Account*, NotNull>
+```
+
 ## Types that must not mix
 
 A `using` line gives a name to a list of rules. Two types with the same `T` and
