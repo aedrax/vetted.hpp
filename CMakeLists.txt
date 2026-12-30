@@ -102,22 +102,25 @@ if(VETTED_BUILD_TESTS)
     add_test(NAME vetted_link_test COMMAND vetted_link_test)
 
     # The rule Finite must stop the build with fast math. The rest must not.
-    add_library(vetted_fast_math_error OBJECT EXCLUDE_FROM_ALL tests/vetted_fast_math_test.cc)
-    target_compile_definitions(vetted_fast_math_error PRIVATE USE_FINITE)
     add_library(vetted_fast_math OBJECT tests/vetted_fast_math_test.cc)
-    foreach(target vetted_fast_math_error vetted_fast_math)
+    target_link_libraries(vetted_fast_math PRIVATE vetted::vetted)
+    target_compile_options(vetted_fast_math PRIVATE ${VETTED_FAST_MATH_FLAGS})
+    foreach(use USE_FINITE USE_FINITE_IN_A_LIST)
+        set(target vetted_fast_math_${use}_error)
+        add_library(${target} OBJECT EXCLUDE_FROM_ALL tests/vetted_fast_math_test.cc)
         target_link_libraries(${target} PRIVATE vetted::vetted)
         target_compile_options(${target} PRIVATE ${VETTED_FAST_MATH_FLAGS})
+        target_compile_definitions(${target} PRIVATE ${use})
+        add_test(NAME ${target}
+            COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target ${target})
+        set_tests_properties(${target} PROPERTIES
+            PASS_REGULAR_EXPRESSION "removes the rule Finite" RESOURCE_LOCK build)
     endforeach()
-    add_test(NAME vetted_fast_math_error
-        COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target vetted_fast_math_error)
-    set_tests_properties(vetted_fast_math_error PROPERTIES
-        PASS_REGULAR_EXPRESSION "removes the rule Finite" RESOURCE_LOCK build)
     if(NOT MSVC)
         # The flag that the message asks for gives the check back.
         add_executable(vetted_fast_math_test tests/vetted_fast_math_test.cc)
         target_link_libraries(vetted_fast_math_test PRIVATE vetted::vetted)
-        target_compile_definitions(vetted_fast_math_test PRIVATE USE_FINITE)
+        target_compile_definitions(vetted_fast_math_test PRIVATE USE_FINITE USE_FINITE_IN_A_LIST)
         target_compile_options(vetted_fast_math_test PRIVATE ${VETTED_FAST_MATH_FLAGS} -fno-finite-math-only)
         add_test(NAME vetted_fast_math_test COMMAND vetted_fast_math_test)
     endif()

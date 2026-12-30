@@ -766,6 +766,7 @@ using Pixels = Validated<float, Between<0, int_max>>;
 static_assert(!Pixels::try_from(2147483648.0f) && Pixels::try_from(2147483520.0f) && Pixels::try_from(0.5f) && !Pixels::try_from(-0.5f));
 static_assert(!Validated<int64_t, AtMost<9007199254740992.0>>::try_from(two53 + 1) && Validated<int64_t, AtMost<9007199254740992.0>>::try_from(two53));
 static_assert(Validated<float, LessThan<16777217>>::try_from(16777216.0f) && !Validated<float, In<16777217>>::try_from(16777216.0f));
+static_assert(LessThan<-9007199254740992.0>::passes(-two53 - 1) && !LessThan<-9007199254740992.0>::passes(-two53) && GreaterThan<-1e300>::passes(-1.0f));
 static_assert(GreaterThan<-1e300>::passes(std::numeric_limits<int64_t>::min()) && !AtLeast<0.5>::passes(uint64_t{0}) && AtLeast<0.5>::passes(uint64_t{1}));
 static_assert(NotIn<int_max>::passes(2147483648.0f) && LessThan<std::numeric_limits<uint64_t>::max()>::passes(1e19) && !AtMost<std::numeric_limits<uint64_t>::max()>::passes(18446744073709551616.0));
 
@@ -773,6 +774,7 @@ static_assert(NotIn<int_max>::passes(2147483648.0f) && LessThan<std::numeric_lim
 using Ratio = Validated<float, Finite>;
 using Third = Validated<double>;
 using Count = Validated<int, NonNegative>;
+const std::vector<Validated<char>> letters{Validated<char>{'a'}, Validated<char>{'b'}};
 void test_validated_numbers() {
     CHECK(Validated<std::vector<Ratio>, Each<AtMost<0.8>>, Each<In<0.1, 0.8>>>::try_from({Ratio{0.8f}, Ratio{0.1f}}));
     const auto reason = Validated<std::vector<Third>, Each<AtMost<int_max>>>::violation({Third{2147483648.5}});
@@ -781,6 +783,7 @@ void test_validated_numbers() {
     CHECK(Validated<std::vector<Count>, Each<FitsIn<int8_t>>, Each<FitsInBits<7>>>::try_from({Count{127}}));
     CHECK((Validated<std::vector<Count>, Each<FitsIn<int8_t>>>::violation({Count{5}, Count{128}}) ==
            "element 1: value 128: expected representable in a signed 8-bit integer"));
+    CHECK(Validated<char, InVar<letters>>::violation('c') == "value 'c': expected one of {'a' 'b'}");
     CHECK((Validated<std::vector<Validated<char>>, Each<In<'a'>>>::violation({Validated<char>{'b'}}) == "element 0: value 'b': expected one of {'a'}"));
 }
 
@@ -904,7 +907,7 @@ enum class Switch { on = 1 };
 [[maybe_unused]] constexpr Switch operator&(Switch a, Switch b) { return static_cast<Switch>(static_cast<int>(a) & static_cast<int>(b)); }
 static_assert(fit<Switch, HasBits<Switch::on>> && !fit<Switch, OnlyBits<Switch::on>>);   // it has no ~
 static_assert(OnlyBits<7u>::passes(5) && !OnlyBits<7u>::passes(int64_t{-1}) && HasBits<4>::passes(4u) && HasBits<4u>::passes(-1));
-static_assert(!OnlyBits<0xFFu>::passes(uint64_t{1} << 40));
+static_assert(!OnlyBits<0xFFu>::passes(uint64_t{1} << 40) && HasBits<6>::passes(7u) && !HasBits<6>::passes(3u));
 
 // Utf8 reads bytes. It cut a wchar_t or an int down to one.
 static_assert(!fit<std::wstring, Utf8> && !fit<std::vector<int>, Utf8> && !fit<std::vector<double>, Utf8> && !fit<std::vector<bool>, Utf8>);
@@ -927,7 +930,10 @@ using Checked = Validated<Later, Satisfies<[](const auto& later) { return (later
 inline constexpr auto has_value = [](const auto& later) { return later->value > 0; };
 using LaterPtr = Validated<std::shared_ptr<const Later>, NotNull, Satisfies<has_value, "a value > 0">>;
 struct LaterList { Validated<std::vector<LaterList>, Satisfies<[](const auto& list) { return list.size() < 2; }, "short">> list; };
+bool two_or_more(Later later);
+using TwoOrMore = Validated<Later, Satisfies<two_or_more, "2 or more">>;
 struct Later { int value; };
+bool two_or_more(Later later) { return later.value >= 2; }
 static_assert(Checked::try_from(Later{1}) && !Checked::try_from(Later{0}));
 
 // A type that has a list of itself is not complete either.
@@ -971,6 +977,7 @@ void test_recursive() {
     CHECK(decltype(Json::optionals)::element_type::try_from({std::nullopt, Json{}}) && decltype(Json::member)::element_type::try_from({"a", Json{}}));
     CHECK(!decltype(Json::pointer)::element_type::try_from(nullptr));
     CHECK(HasBitsVar<limit>::passes(7u) && OnlyBitsVar<limit>::passes(5u) && !OnlyBitsVar<limit>::passes(2u));   // limit is an int
+    CHECK(TwoOrMore::try_from(Later{2}) && !TwoOrMore::try_from(Later{1}));
     CHECK(LaterPtr::try_from(std::make_shared<Later>(Later{7})) && !LaterPtr::try_from(std::make_shared<Later>(Later{0})));
     CHECK(decltype(LaterList::list)::try_from(std::vector<LaterList>{}));
     using Children = decltype(Node::children);

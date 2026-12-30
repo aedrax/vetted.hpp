@@ -1,11 +1,17 @@
 // Built with fast math, in three ways: without the rule Finite, which must
 // compile; with it, which must not; and with it and -fno-finite-math-only, which
 // must reject NaN and infinity. See CMakeLists.txt.
+#include <vector>
+
 #include <vetted.hpp>
 
 using namespace vetted;
 
 int main(int argc, char**) {
+#if defined(USE_FINITE_IN_A_LIST)
+    using Gains = Validated<std::vector<Validated<double>>, Each<Finite>>;
+    if (Gains::try_from({Validated<double>{0.0 / (argc - 1)}})) return 4;
+#endif
 #if defined(USE_FINITE)
     using Gain = Validated<double, Finite, Between<0.0, 1.0>>;
     const double zero = argc - 1;   // the compiler does not know the value

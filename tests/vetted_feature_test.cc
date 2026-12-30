@@ -50,6 +50,11 @@ struct Size {
 inline std::string describe_value(const Size& size) {
     return "size " + std::to_string(size.width) + "x" + std::to_string(size.height);
 }
+struct Coin {
+    int cents;
+    auto operator<=>(const Coin&) const = default;
+};
+inline std::string describe_value(const Coin& coin) { return "value " + std::to_string(coin.cents) + " cents"; }
 enum class Color { red, green, blue };
 inline std::string describe_value(Color color) { return color == Color::blue ? "color blue" : "color"; }
 
@@ -596,6 +601,7 @@ const std::vector<shop::Size> formats{{3, 2}, {4, 3}};
 void test_limit_with_no_number() {
     CHECK((Validated<Version, AtMost<Version{5}>>::violation(Version{9}) == "value: expected <= (no text)"));
     CHECK((Validated<Version, In<Version{1}, Version{2}>>::violation(Version{9}) == "value: expected one of {(no text) (no text)}"));
+    CHECK((Validated<shop::Coin, AtMost<shop::Coin{5}>>::violation(shop::Coin{9}) == "value 9 cents: expected <= 5 cents"));
     CHECK(Validated<shop::Size, InVar<formats>>::violation(shop::Size{1, 1}) == "size 1x1: expected one of {size 3x2 size 4x3}");
     using Uptime = Validated<std::chrono::steady_clock::time_point, AtLeastVar<started>>;   // has no date
     CHECK(Uptime::violation(std::chrono::steady_clock::time_point{}) == "value: expected >= (no text)");

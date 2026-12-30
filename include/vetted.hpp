@@ -476,7 +476,7 @@ concept wrong_input =
 // std::shared_ptr<const Account>. Not a C string, because it can be null.
 template <typename U, typename T>
 concept holds_related = is_validated<U> && std::convertible_to<const typename U::value_type&, T> &&
-                        !c_string<typename U::value_type, T> && !wrong_input<typename U::value_type, T>;
+                        !c_string<typename U::value_type, T>;
 
 // What else becomes a T, and is not a T: text that converts only through a
 // std::string_view, such as a std::string_view for a std::string, and a Validated
@@ -1296,8 +1296,8 @@ constexpr numbers<F> comparable(I i, F f) {
             const D d = static_cast<D>(f);
             if (!(d >= first && d < end)) return {0, f};   // f is outside of the range of I, or NaN
             const I whole = static_cast<I>(f);
-            if (i != whole) return {static_cast<F>(i < whole ? -1 : 1), 0};
-            return {static_cast<F>(whole), f};
+            // f is so large here that it has no other part if the two are equal.
+            return {static_cast<F>((i > whole) - (i < whole)), 0};
         }
     }
     return {static_cast<F>(i), f};
