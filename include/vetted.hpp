@@ -18,7 +18,7 @@
 //        rules about containers  NonEmpty, SizeAtMost<N>, Each<R>, Sorted, Unique, ...
 //        rules about text        StartsWith<"...">, Printable, Hostname, IpAddress, Url, Uuid, ...
 //        rules against a variable AtMostVar<max>, InVar<allowed>, SizeAtMostVar<n>, ...
-//        one-off rules           Satisfies<lambda, "text">
+//        one-off rules           Satisfies<function, "text">
 //   3. Combining types          Both<A, B>, Common<A, B>, Either<A, B>
 //
 // Everything lives in namespace vetted. Requires C++20.
@@ -854,7 +854,7 @@ constexpr auto operator+(const Validated<T, A...>& a, const Validated<T, B...>& 
 //     for any T with a size that you can iterate: strings, vectors, arrays, spans
 //   - rules about text            (StartsWith<"...">, IpAddress, Url, ...)
 //     for any T that converts to std::string_view
-// plus Satisfies<lambda, "text"> for a one-off rule that does not deserve a struct.
+// plus Satisfies<function, "text"> for a one-off rule that does not deserve a struct.
 
 // fixed_string exists only so that a string literal can be a template parameter.
 template <std::size_t N>
@@ -1797,7 +1797,15 @@ struct OnlyCharsVar {
 // One-off rules
 // ---------------------------------------------------------------------------
 
-// Satisfies makes a one-off rule from a lambda, with no struct to write.
+// Satisfies makes a one-off rule from a function or a lambda, with no struct to
+// write. In a header, give the function a name:
+//
+//     constexpr bool solo_or_pairs(int n) { return n == 1 || n % 2 == 0; }
+//     using PlayerCount = Validated<int, Satisfies<solo_or_pairs, "1 or an even number">>;
+//
+// A lambda in the `using` line makes a different type in each .cc file, so a
+// function that takes one cannot be called from another file: "undefined
+// reference". That is a rule of C++, and this header cannot detect it.
 template <auto Predicate, fixed_string Description>
 struct Satisfies {
     static constexpr std::string_view description = Description.view();

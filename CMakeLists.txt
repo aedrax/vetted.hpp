@@ -92,6 +92,13 @@ if(VETTED_BUILD_TESTS)
         target_compile_options(${test} PRIVATE ${VETTED_STRICT_FLAGS})
         add_test(NAME ${test} COMMAND ${test})
     endforeach()
+    # Two files that share the types of the example.
+    add_executable(vetted_link_test tests/link/main.cc tests/link/other.cc)
+    target_link_libraries(vetted_link_test PRIVATE vetted::vetted)
+    set_target_properties(vetted_link_test PROPERTIES CXX_EXTENSIONS OFF)
+    target_compile_options(vetted_link_test PRIVATE ${VETTED_STRICT_FLAGS})
+    add_test(NAME vetted_link_test COMMAND vetted_link_test)
+
     add_test(NAME check_version COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_version.cmake)
     # The test checks that the version macros in the header match project().
     target_compile_definitions(vetted_test PRIVATE

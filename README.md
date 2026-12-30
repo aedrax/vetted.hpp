@@ -229,7 +229,7 @@ rules). A program can walk them to make a JSON Schema, CLI help or docs. See
 | `AllOf<R...>`, `AnyOf<R...>`, `Not<R>` | combine other rules | anything the rules above cannot say alone |
 | `Named<R, "text">` | `R` passes; the message says `"text"` | a readable message for a nested combinator |
 | `Secret` | always. The messages do not show the value. | passwords, tokens, keys |
-| `Satisfies<lambda, "text">` | the lambda returns true | one-off rules that do not deserve a struct |
+| `Satisfies<function, "text">` | the function returns true | one-off rules that do not deserve a struct |
 
 For containers, any `T` with a `size()` that you can iterate: strings,
 vectors, arrays, spans.
@@ -290,12 +290,19 @@ using InStockQuantity = Quantity::With<AtMostVar<stock_on_hand>>;
 A value built before the variable changed is not re-checked. See
 [docs/rules.md](docs/rules.md#rules-against-a-variable).
 
-`Satisfies` is the escape hatch. It makes a rule from a lambda:
+`Satisfies` is the escape hatch. It makes a rule from a function:
 
 ```cpp
-using PlayerCount = Validated<int,
-    Satisfies<[](auto v) { return v == 1 || v % 2 == 0; }, "1 or an even number">>;
+constexpr bool solo_or_pairs(int players) { return players == 1 || players % 2 == 0; }
+
+using PlayerCount = Validated<int, Satisfies<solo_or_pairs, "1 or an even number">>;
 ```
+
+A lambda works too, but give it a name in a header: `inline constexpr auto
+solo_or_pairs = [](int players) { ... };`. A lambda written in the `using` line
+makes a different type in each `.cc` file. Then a function that takes a
+`PlayerCount` cannot be called from another file, and the linker says "undefined
+reference".
 
 ### Chaining rules
 

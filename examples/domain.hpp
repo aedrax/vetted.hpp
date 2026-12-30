@@ -68,8 +68,8 @@ using ColorChannel = Validated<int32_t, FitsInBits<8>>;                         
 using Permissions  = Validated<uint16_t, OnlyBits<0x7>>;                         // read, write, execute
 using RowIndex     = Validated<int, AtLeast<0>, LessThan<256>>;                  // half-open [0, 256)
 using Price        = Validated<double, Finite, GreaterThan<0.0>, AtMost<1000000.0>>;
-using PlayerCount  = Validated<int, Satisfies<[](auto v) { return v == 1 || v % 2 == 0; },
-                                               "1 or an even number">>;          // solo, or pairs
+constexpr bool solo_or_pairs(int players) { return players == 1 || players % 2 == 0; }
+using PlayerCount  = Validated<int, Satisfies<solo_or_pairs, "1 or an even number">>;  // see "One-off rules" in vetted.hpp
 using RetryDelay   = Validated<int32_t, NonNegative>;                            // milliseconds
 using ImageWidth   = Validated<int32_t, Positive, Even>;                         // video encoders need even sizes
 using PanelSize    = Validated<int32_t, Positive, Odd>;                          // odd, so a vote cannot tie
