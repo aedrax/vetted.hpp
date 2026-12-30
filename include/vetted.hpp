@@ -196,6 +196,12 @@ template <typename V>
 concept text = std::is_convertible_v<const V&, std::string_view> && !std::is_pointer_v<V> &&
                !std::is_null_pointer_v<V>;
 
+// Text that a T can copy, but does not convert to it by itself: a
+// std::string_view for a std::string.
+template <typename U, typename T>
+concept text_to_copy =
+    text<T> && text<U> && !std::convertible_to<const U&, T> && std::constructible_from<T, std::string_view>;
+
 // A std::chrono::duration. This finds it by its members, because <chrono> adds
 // much compile time to a header that does not use it.
 template <typename V>
@@ -437,6 +443,11 @@ class Validated {
         return static_cast<T>(n);
     }
 
+    // Makes a T of text that does not convert to it by itself.
+    static constexpr T copied(std::string_view text) requires std::constructible_from<T, std::string_view> {
+        return T(text);
+    }
+
     // Runs every rule in order. The comma fold expands to
     //     enforce<Rule1>(v), enforce<Rule2>(v), ...
     template <bool Hide>
@@ -554,6 +565,11 @@ public:
     template <detail::number_holder<T> U>
     constexpr explicit Validated(const U& u) : value_(checked<hides<U>>(converted<hides<U>>(+u))) {}
 
+    // The same for a std::string_view, when T is a std::string. It copies the
+    // text. Each function below has this form too.
+    template <detail::text_to_copy<T> U>
+    constexpr explicit Validated(const U& u) : value_(checked<hides<U>>(copied(u))) {}
+
     // Non-throwing constructor, for input you do not trust.
     [[nodiscard]] static constexpr std::optional<Validated> try_from(T v) {
         if ((Rules::passes(v) && ...)) {
@@ -569,6 +585,8 @@ public:
     }
     template <detail::number_holder<T> U>
     [[nodiscard]] static constexpr std::optional<Validated> try_from(const U& u) { return try_from(+u); }
+    template <detail::text_to_copy<T> U>
+    [[nodiscard]] static constexpr std::optional<Validated> try_from(const U& u) { return try_from(copied(u)); }
 
     // The same for a number as text: Quantity::parse("250"). The whole text must
     // be the number, as std::from_chars reads it: base 10, with no space and no
@@ -607,6 +625,10 @@ public:
     [[nodiscard]] static constexpr std::optional<std::string> violation(const U& u) {
         return first_failure_of<hides<U>>(+u);
     }
+    template <detail::text_to_copy<T> U>
+    [[nodiscard]] static constexpr std::optional<std::string> violation(const U& u) {
+        return first_failure<hides<U>>(copied(u));
+    }
 
     // The same for narrowing. Runs only the rules the other type lacks.
     template <RuleFor<T>... Proven>
@@ -628,6 +650,10 @@ public:
     [[nodiscard]] static constexpr std::vector<std::string> violations(const U& u) {
         return all_failures_of<hides<U>>(+u);
     }
+    template <detail::text_to_copy<T> U>
+    [[nodiscard]] static constexpr std::vector<std::string> violations(const U& u) {
+        return all_failures<hides<U>>(copied(u));
+    }
     template <RuleFor<T>... Proven>
     [[nodiscard]] static constexpr std::vector<std::string> violations(const Validated<T, Proven...>& other) {
         return all_failures<hides<Validated<T, Proven...>>, Proven...>(other.get());
@@ -648,6 +674,8 @@ public:
     static constexpr void for_each_violation(U u, auto&& visit) { visit_rules_of(+u, visit); }
     template <detail::number_holder<T> U>
     static constexpr void for_each_violation(const U& u, auto&& visit) { visit_rules_of(+u, visit); }
+    template <detail::text_to_copy<T> U>
+    static constexpr void for_each_violation(const U& u, auto&& visit) { visit_rules<>(copied(u), visit); }
     template <RuleFor<T>... Proven>
     static constexpr void for_each_violation(const Validated<T, Proven...>& other, auto&& visit) {
         visit_rules<Proven...>(other.get(), visit);
@@ -668,6 +696,12 @@ public:
     template <detail::number_holder<T> U>
     [[nodiscard]] static constexpr std::expected<Validated, std::string> check(const U& u) {
         return check_number<hides<U>>(+u);
+    }
+    template <detail::text_to_copy<T> U>
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> check(const U& u) {
+        T v = copied(u);
+        if (auto reason = first_failure<hides<U>>(v)) return std::unexpected(std::move(*reason));
+        return Validated{std::move(v), already_checked{}};
     }
 
     template <RuleFor<T>... Proven>

@@ -485,8 +485,11 @@ std::unique_ptr<Account> account = std::move(owner).take();
 
 The constructor, `try_from` and `check` take `T` by value and move it, so an
 argument that you move in is not copied. `Comment c{std::move(text)}` leaves
-`text` empty. A conversion between two `Validated` types does the same. A
-`T` that cannot be copied works, such as `Validated<std::unique_ptr<int>, NotNull>`.
+`text` empty. A conversion between two `Validated` types does the same. A `T` that
+cannot be copied works, such as `Validated<std::unique_ptr<int>, NotNull>`.
+
+A `Validated<std::string, ...>` also takes a `std::string_view`, and copies the
+text: `Comment::try_from(line.substr(0, 20))`.
 
 ### Is there a default constructor?
 

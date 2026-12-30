@@ -465,6 +465,39 @@ void test_which_rule() {
     CHECK(text == "<= 1000");
 }
 
+// ---------------------------------------------------------------------------
+// 9. A std::string_view for a type that holds a std::string
+// ---------------------------------------------------------------------------
+
+static_assert(std::is_constructible_v<Name, std::string_view> && !std::is_convertible_v<std::string_view, Name>);
+static_assert(!std::is_constructible_v<Quantity, std::string_view> && !std::is_constructible_v<Scores, std::string_view>);
+
+void test_from_view() {
+    const std::string line = "ann,bobby tables,";
+    const std::string_view view = line, ann = view.substr(0, 3), bobby = view.substr(4, 12), none = view.substr(17);
+    CHECK(Name{ann} == "ann" && Name::try_from(ann) == Name{"ann"} && !Name::try_from(none));
+    CHECK(!Short::violation(ann) && Short::violation(bobby) == "value \"bobby tables\": expected of size <= 5");
+    CHECK(Short::violations(bobby).size() == 1 && Short::violations(ann).empty());
+    CHECK(codes<Short>(bobby) == Messages{"invalid"} && codes<Short>(ann).empty());
+    CHECK(std::optional<Name>(ann) == "ann" && std::vector<Name>(2, Name{ann}).back() == "ann");
+    bool threw = false;
+    try { static_cast<void>(Name{none}); } catch (const std::invalid_argument&) { threw = true; }
+    CHECK(threw);
+
+    // A Validated std::string_view too. It keeps a secret.
+    using ViewToken = Validated<std::string_view, Secret>;
+    CHECK(Name{Code{"AB"}} == "AB" && Name::try_from(Code{"AB"}) == "AB");
+    CHECK(Short::violation(ViewToken{"hunter2"}) == "value: expected of size <= 5");
+    CHECK(Short::violations(ViewToken{"hunter2"}) == Messages{"value: expected of size <= 5"});
+    std::string message;
+    try { static_cast<void>(Short{ViewToken{"hunter2"}}); } catch (const std::invalid_argument& e) { message = e.what(); }
+    CHECK(message == "value: expected of size <= 5");
+#if defined(__cpp_lib_expected)
+    CHECK(Short::check(ann) == Short{"ann"} && Short::check(bobby).error() == Short::violation(bobby));
+    CHECK(Short::check(ViewToken{"hunter2"}).error() == "value: expected of size <= 5");
+#endif
+}
+
 }  // namespace
 
 int main() {
@@ -479,6 +512,7 @@ int main() {
     test_container();
     test_join();
     test_which_rule();
+    test_from_view();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
