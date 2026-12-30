@@ -1,13 +1,13 @@
-// The header must compile after <windows.h>, which defines min and max as
-// macros. MinGW turns the two off, and other systems do not have them, so there
-// this file defines them in the same way.
+// The header must compile after code that defines macros with common names:
+// <windows.h> has min and max, and Unreal Engine has check. MinGW turns the first
+// two off, and other systems do not have them, so there this file defines them in
+// the same way.
 #if defined(_WIN32)
 #include <windows.h>
 #endif
 
-#if !defined(min)
 // First the standard headers that vetted.hpp includes. Those of Visual Studio
-// allow for the macros. The others do not.
+// allow for min and max. The others do not.
 #include <array>
 #include <charconv>
 #include <compare>
@@ -29,9 +29,12 @@
 #if __has_include(<format>)
 #include <format>
 #endif
+
+#if !defined(min)
 #define min(a, b) (((a) < (b)) ? (a) : (b))
 #define max(a, b) (((a) > (b)) ? (a) : (b))
 #endif
+#define check(condition) do { if (!(condition)) return 2; } while (0)
 
 #include <vetted.hpp>
 
@@ -42,4 +45,11 @@ static_assert(Validated<int, Between<0, 100>>::try_from(5.0) && !Validated<int>:
 static_assert(!Validated<signed char>::try_from(300) && FitsIn<short>::passes(-32768));
 static_assert(AtLeast<1>::min == 1 && AtMost<9>::max == 9);
 
-int main() { return Validated<int, Positive>::parse("5") ? 0 : 1; }
+int main() {
+    using Count = Validated<int, Positive>;
+    check(Count::parse("5"));
+#if defined(__cpp_lib_expected)
+    check((Count::check)(5) && !(Count::check)(0) && !Count::parse_check("0"));
+#endif
+    return 0;
+}

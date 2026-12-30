@@ -698,10 +698,12 @@ public:
     // a nullptr when T is text.
     template <detail::wrong_input<T> U> explicit Validated(const U&) = delete;
     template <detail::wrong_input<T> U> static void try_from(const U&) = delete;
-    template <detail::wrong_input<T> U> static void check(const U&) = delete;
     template <detail::wrong_input<T> U> static void violation(const U&) = delete;
     template <detail::wrong_input<T> U> static void violations(const U&) = delete;
     template <detail::wrong_input<T> U> static void for_each_violation(const U&, auto&&) = delete;
+#if defined(__cpp_lib_expected)
+    template <detail::wrong_input<T> U> static void (check)(const U&) = delete;
+#endif
 
     // Non-throwing constructor, for input you do not trust.
     [[nodiscard]] static constexpr std::optional<Validated> try_from(T v) {
@@ -826,26 +828,27 @@ public:
 
 #if defined(__cpp_lib_expected)
     // C++23: the value, or the reason it failed. The same checks and the same
-    // text as violation().
-    [[nodiscard]] static constexpr std::expected<Validated, std::string> check(T v) {
+    // text as violation(). The parentheses are for code with a macro `check`, such
+    // as Unreal Engine. That code calls (Quantity::check)(v).
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> (check)(T v) {
         return check_value<hides<T>>(std::move(v));
     }
 
     template <detail::raw_input<T> U>
-    [[nodiscard]] static constexpr std::expected<Validated, std::string> check(U u) {
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> (check)(U u) {
         return check_raw<hides<U>>(+u);
     }
     template <detail::number_holder<T> U>
-    [[nodiscard]] static constexpr std::expected<Validated, std::string> check(const U& u) {
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> (check)(const U& u) {
         return check_raw<hides<U>>(+u);
     }
     template <detail::other_value<T> U>
-    [[nodiscard]] static constexpr std::expected<Validated, std::string> check(const U& u) {
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> (check)(const U& u) {
         return check_value<hides<U>>(copied(u));
     }
 
     template <RuleFor<T>... Proven>
-    [[nodiscard]] static constexpr std::expected<Validated, std::string> check(Validated<T, Proven...> other) {
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> (check)(Validated<T, Proven...> other) {
         if (auto reason = violation(other)) return std::unexpected(std::move(*reason));
         return Validated{std::move(other.value_), already_checked{}};
     }
@@ -858,7 +861,7 @@ public:
         if (const std::errc error = detail::read_number(text, v); error != std::errc{}) {
             return std::unexpected(unreadable(text, error));
         }
-        return check(v);
+        return (check)(v);
     }
     [[nodiscard]] static constexpr std::expected<Validated, std::string> parse_check(const char* text)
         requires detail::parsable<T>

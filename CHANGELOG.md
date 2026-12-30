@@ -109,6 +109,8 @@ next version.
 - `InVar` finds the value in a `std::set` or a `std::unordered_set` by its key.
   Before, it read every element: more than 1 ms for 100,000 of them. The message
   of a long list is cut. Before, it had every value.
+- The header compiles in C++23 after code that defines a macro `check`, such as
+  Unreal Engine. There, write `(Quantity::check)(v)`.
 - The example of `Satisfies` in the README had a lambda in the `using` line. In a
   header, such a type is a different one in each `.cc` file, and a function that
   takes it does not link. The example has a named function now. If you copied it,

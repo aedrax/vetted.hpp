@@ -651,6 +651,11 @@ is in the name of each type, so a type from one version is not the type from
 another. If you pass one to a library that was built with another version, the
 linker says "undefined reference". Build both with the same version.
 
+### Does a macro break it?
+
+Not `min` and `max` from `<windows.h>`, and not `check` from Unreal Engine. With a
+macro `check`, write `(Quantity::check)(v)`. The parentheses turn the macro off.
+
 ### Can I build with exceptions disabled?
 
 Yes, if you use only the functions that do not throw, such as `try_from`,
