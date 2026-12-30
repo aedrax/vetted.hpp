@@ -290,6 +290,21 @@ void test_element() {
     CHECK(Grid::violation({{1}, {2, 3, 0}}) == "element 1: element 2: value 0: expected > 0");
     using Hosts = Validated<std::vector<std::string>, Each<Hostname>>;
     CHECK(Hosts::violation({"a.com", "b c"}) == "element 1: value \"b c\": expected a hostname");
+    // violations() names each bad element. A long list gives ten, and the count.
+    CHECK(Scores::violations({1, 300, 2, -5}) == Messages{"element 1: value 300: expected >= 0 and <= 100",
+                                                          "element 3: value -5: expected >= 0 and <= 100"});
+    CHECK(Grid::violations({{0}, {2}, {3, -1, -2}}) ==
+          Messages{"element 0: element 0: value 0: expected > 0", "element 2: element 1: value -1: expected > 0",
+                   "element 2: element 2: value -2: expected > 0"});
+    const Messages many = Scores::violations(std::vector<int>(5000, -1));
+    CHECK(many.size() == 11 && many[9] == "element 9: value -1: expected >= 0 and <= 100" &&
+          many[10] == "5000 elements fail: expected >= 0 and <= 100");
+    CHECK(Scores::violations(std::vector<int>(10, -1)).size() == 10 && Scores::violations({}).size() == 1);
+    using Few = Validated<std::vector<int>, Unique, Each<Positive>, SizeAtMost<2>>;   // each rule still has its place
+    CHECK(Few::violations({-1, -1, 5}) == Messages{"value: expected without duplicates", "element 0: value -1: expected > 0",
+                                                   "element 1: value -1: expected > 0", "value: expected of size <= 2"});
+    CHECK(Validated<std::vector<int>, Secret, Each<Positive>>::violations({-7, 1, -8}) ==
+          Messages{"element 0: value: expected > 0", "element 2: value: expected > 0"});
     // A secret stays out of the message, on the list or on its elements.
     CHECK(Validated<std::vector<int>, Secret, Each<Positive>>::violation({-7}) == "element 0: value: expected > 0");
     CHECK(Validated<std::vector<KeyPin>, Each<AtMost<5>>>::violation({KeyPin{77}}) == "element 0: value: expected <= 5");

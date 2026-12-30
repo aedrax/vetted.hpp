@@ -318,6 +318,17 @@ std::string failure(const auto& v) {
     }
 }
 
+// The same for violations(), which can have more than one message for a rule. A
+// rule gives them with a function `failures`. Each does, one for each element.
+template <typename Rule, bool Hide>
+void failures(const auto& v, auto add) {
+    if constexpr (requires { Rule::template failures<Hide>(v, add); }) Rule::template failures<Hide>(v, add);
+    else add(failure<Rule, Hide>(v));
+}
+
+// The most elements that Each names. A list from outside can have a million.
+inline constexpr std::size_t shown_elements = 10;
+
 }  // namespace detail
 
 // True if Rule is one of Others. Rules are compared as types, so Between<0, 100>
@@ -632,7 +643,8 @@ class Validated {
     static constexpr std::vector<std::string> all_failures(const T& v) {
         std::vector<std::string> reasons;
         visit_failures<Proven...>(v, [&]<typename Rule>(std::type_identity<Rule>) {
-            reasons.push_back(message<Rule, Hide>(v));
+            if (std::is_constant_evaluated()) rule_violated<Rule>();
+            detail::failures<Rule, Hide>(v, [&](std::string reason) { reasons.push_back(std::move(reason)); });
         });
         return reasons;
     }
@@ -802,8 +814,9 @@ public:
     }
 
     // The message of every rule that fails, to show all the problems at one
-    // time. Empty if the value passes. It does not stop at the first failure, so
-    // each rule must be safe for a value that failed the rules before it.
+    // time. For Each, a message for each element that fails, up to 10, and then
+    // their count. Empty if the value passes. It does not stop at the first failure,
+    // so each rule must be safe for a value that failed the rules before it.
     // NotNull is the exception: the rules after it do not run on a null pointer.
     [[nodiscard]] static constexpr std::vector<std::string> violations(argument v) { return all_failures<hides<T>>(v); }
     template <detail::raw_input<T> U>
@@ -1631,6 +1644,24 @@ struct Each {
             ++index;
         }
         return "value: expected " + requirement();
+    }
+    // One message for each element that fails. For a long list, the first ones and
+    // the count: "5000 elements fail: expected >= 0 and <= 100".
+    template <bool Hide>
+    static void failures(const auto& c, auto add) {
+        std::size_t index = 0, failed = 0;
+        for (const auto& element : c) {
+            if (!Rule::passes(element) && ++failed <= detail::shown_elements) {
+                detail::failures<Rule, Hide>(
+                    element, [&](std::string reason) { add("element " + std::to_string(index) + ": " + std::move(reason)); });
+            }
+            ++index;
+        }
+        // None, if another thread changed the limit of a Var rule after the check.
+        if (failed == 0) add("value: expected " + requirement());
+        if (failed > detail::shown_elements) {
+            add(std::to_string(failed) + " elements fail: expected " + Rule::requirement());
+        }
     }
 };
 

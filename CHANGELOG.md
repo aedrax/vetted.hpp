@@ -40,6 +40,8 @@ next version.
 - A null `const char*` fails for every class that takes one, before the rules run. If
   null has a meaning for your class, make the object first: `try_from(Label(text))`.
 - A `char` in a message prints as a character: `value 'x'` was `value 120`.
+- `violations` gives a message for each element that fails the rule `Each`, up to 10.
+  It gave only the first one.
 - The message of a rule made from other rules has parentheses where the text was not
   clear: `not (>= 0 and <= 10)` was `not >= 0 and <= 10`.
 - A type with the rule `Secret` does not convert by itself to a type without it.

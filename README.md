@@ -141,7 +141,7 @@ note: because 'Rule::requirement()' would be invalid: no member named 'requireme
 | `Quantity::parse_violation(text)` | The same, when you must report why it failed | Returns the message, for example `value "abc": expected a whole number`. Returns `std::nullopt` if `parse` gives a value. In C++23, `parse_check(text)` returns the value or the message. |
 | `Quantity::check(v)` (C++23) | Untrusted input, when you must report why it failed | Returns `std::unexpected` with the message, for example `value 5000: expected <= 1000` |
 | `Quantity::violation(v)` | The same, in C++20, where there is no `std::expected` | Returns the message. Returns `std::nullopt` if every rule passes. Makes no value. |
-| `Quantity::violations(v)` | A form that shows every problem at one time | Returns a `std::vector` with the message of each rule that fails. Makes no value. |
+| `Quantity::violations(v)` | A form that shows every problem at one time | Returns a `std::vector` with the message of each rule that fails, and of each bad element of a list. Makes no value. |
 | `Quantity::for_each_violation(v, visit)` | An API that gives error codes, or messages in another language | Calls `visit(rule)` for each rule that fails. Makes no value and no message. See [docs/rules.md](docs/rules.md#error-codes-and-translated-messages). |
 
 `check` exists when the standard library defines `__cpp_lib_expected`. The

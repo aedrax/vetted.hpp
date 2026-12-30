@@ -384,7 +384,8 @@ Quantity::for_each_violation(5000, [&](auto rule) { codes.push_back(code(rule));
 ```
 
 - **The rules are the same as for `violations`, in the same order.** So is the
-  exception for `NotNull`.
+  exception for `NotNull`. But the rule `Each` comes one time, and `violations` can
+  have a message for each element.
 - **Write an overload for `FitsIn`.** If `T` cannot represent a number of another
   type, the rule is `FitsIn<T>`, and no other rule runs. This is so even though
   `FitsIn` is not in your list. In the same way, a null `const char*` gives
@@ -457,7 +458,9 @@ GoogleTest prints a struct with no `<<` as bytes, and so a `Password` in it too.
 Give such a struct a `<<` of its own.
 
 `Each` says which element failed, from 0:
-`element 2: value 300: expected >= 0 and <= 100`. Inside `AllOf`, `AnyOf`, `Not`
+`element 2: value 300: expected >= 0 and <= 100`. `violation` names the first one.
+`violations` names each one, up to 10, and then gives the count:
+`5000 elements fail: expected >= 0 and <= 100`. Inside `AllOf`, `AnyOf`, `Not`
 or `Named`, the message is about the whole container.
 
 The values in a rule print the same way: `one of {0 2}` for
