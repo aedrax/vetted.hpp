@@ -40,6 +40,8 @@ next version.
 - A null `const char*` fails for every class that takes one, before the rules run. If
   null has a meaning for your class, make the object first: `try_from(Label(text))`.
 - A `char` in a message prints as a character: `value 'x'` was `value 120`.
+- The message of a rule made from other rules has parentheses where the text was not
+  clear: `not (>= 0 and <= 10)` was `not >= 0 and <= 10`.
 - A type with the rule `Secret` does not convert by itself to a type without it.
   It did in 0.6.1, and the other type printed the value. Write `Text{password}`.
 - The rule `Finite` does not compile with `-ffast-math`, `-Ofast` or `/fp:fast` for

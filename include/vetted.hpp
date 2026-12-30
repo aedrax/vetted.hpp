@@ -1438,6 +1438,35 @@ constexpr bool in_order<AtLeast<Lo>, AtMost<Hi>> = at_most(Lo, Hi);
 
 }  // namespace detail
 
+template <typename... Rules>
+struct AllOf;
+template <typename... Rules>
+struct AnyOf;
+
+namespace detail {
+
+// The word that joins the parts of a rule in its message.
+enum class joined_by { nothing, and_, or_ };
+template <typename Rule>
+constexpr joined_by joiner = joined_by::nothing;
+template <typename... Rules>
+constexpr joined_by joiner<AllOf<Rules...>> = joined_by::and_;
+template <typename... Rules>
+constexpr joined_by joiner<AnyOf<Rules...>> = joined_by::or_;
+template <typename Rule>
+constexpr joined_by joiner<AllOf<Rule>> = joiner<Rule>;
+template <typename Rule>
+constexpr joined_by joiner<AnyOf<Rule>> = joiner<Rule>;
+
+// The requirement of a rule inside another one. Without the parentheses,
+// Not<Between<0, 10>> says "not >= 0 and <= 10".
+template <typename Rule>
+std::string part(bool parentheses = joiner<Rule> != joined_by::nothing) {
+    return parentheses ? "(" + Rule::requirement() + ")" : Rule::requirement();
+}
+
+}  // namespace detail
+
 // Passes only if every listed rule passes. Template parameters are rule types.
 template <typename... Rules>
 struct AllOf {
@@ -1445,7 +1474,8 @@ struct AllOf {
     static constexpr bool passes(const auto& v) { return (Rules::passes(v) && ...); }
     static std::string requirement() {
         std::string s;
-        ((s += (s.empty() ? "" : " and ") + Rules::requirement()), ...);
+        ((s += (s.empty() ? "" : " and ") +
+               detail::part<Rules>(sizeof...(Rules) > 1 && detail::joiner<Rules> == detail::joined_by::or_)), ...);
         return s;
     }
 };
@@ -1465,7 +1495,7 @@ struct AnyOf {
 template <typename Rule>
 struct Not {
     static constexpr bool passes(const auto& v) { return !Rule::passes(v); }
-    static std::string requirement() { return "not " + Rule::requirement(); }
+    static std::string requirement() { return "not " + detail::part<Rule>(); }
 };
 
 // Keeps the check of Rule and replaces its message. A nested combinator can
@@ -1589,7 +1619,7 @@ struct Each {
         }
         return true;
     }
-    static std::string requirement() { return "each element " + Rule::requirement(); }
+    static std::string requirement() { return "each element " + detail::part<Rule>(); }
     // "element 2: value 300: expected >= 0 and <= 100". The first element is 0.
     template <bool Hide>
     static std::string failure(const auto& c) {

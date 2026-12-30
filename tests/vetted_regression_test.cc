@@ -806,6 +806,24 @@ void test_limits() {
     CHECK(Between<Version{2}, Version{4}>::passes(Version{3}) && !Between<Version{2}, Version{4}>::passes(Version{5}));
 }
 
+// ---------------------------------------------------------------------------
+// 18. The message of a rule made from other rules says what it means
+// ---------------------------------------------------------------------------
+
+void test_parts() {
+    using OddEnd = AnyOf<Even, In<3>>;
+    CHECK(Validated<int, Not<Between<0, 10>>>::violation(5) == "value 5: expected not (>= 0 and <= 10)");
+    CHECK(Validated<int, AllOf<OddEnd, AtMost<10>>>::violation(12) == "value 12: expected (even, or one of {3}) and <= 10");
+    CHECK(Not<OddEnd>::requirement() == "not (even, or one of {3})");
+    CHECK((Not<AllOf<AnyOf<OddEnd>>>::requirement() == "not (even, or one of {3})"));
+    CHECK((AllOf<Each<Between<0, 9>>, Sorted>::requirement() == "each element (>= 0 and <= 9) and sorted"));
+    // No parentheses where the text is clear without them.
+    CHECK((AnyOf<AllOf<MultipleOf<5>, AtMost<50>>, In<100>>::requirement() == "a multiple of 5 and <= 50, or one of {100}"));
+    CHECK((AllOf<OddEnd>::requirement() == "even, or one of {3}" && AllOf<Even, Between<0, 9>>::requirement() == "even and >= 0 and <= 9"));
+    CHECK((Not<Even>::requirement() == "not even" && Not<PortNumber>::requirement() == "not a port number 1..65535"));
+    CHECK((Not<AllOf<Even>>::requirement() == "not even" && Not<AnyOf<Even>>::requirement() == "not even" && Each<Positive>::requirement() == "each element > 0"));
+}
+
 }  // namespace
 
 int main() {
@@ -825,6 +843,7 @@ int main() {
     test_print_to();
     test_rule_text();
     test_limits();
+    test_parts();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

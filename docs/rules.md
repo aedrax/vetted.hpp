@@ -64,8 +64,9 @@ using Coupon = Validated<int, AnyOf<AllOf<MultipleOf<5>, AtMost<50>>, In<100>>>;
 ```
 
 A nested combinator builds its message from its parts. `Coupon{7}` says
-"expected a multiple of 5 and <= 50, or one of {100}". Wrap it in `Named` to
-keep the check and replace the message:
+"expected a multiple of 5 and <= 50, or one of {100}". Parentheses show what
+belongs together: "expected not (>= 0 and <= 10)". Wrap it in `Named` to keep the
+check and replace the message:
 
 ```cpp
 using Coupon = Validated<int, Named<AnyOf<AllOf<MultipleOf<5>, AtMost<50>>, In<100>>,
