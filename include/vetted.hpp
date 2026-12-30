@@ -455,6 +455,12 @@ template <template <typename...> typename Pointer, typename... From, typename...
 constexpr bool both_pointers<Pointer<From...>, Pointer<To...>> =
     requires { requires std::convertible_to<typename Pointer<From...>::element_type*, typename Pointer<To...>::element_type*>; };
 
+// A reference that lets the caller change what it refers to. The elements of a
+// const std::span<int> are such references, and those of a const std::vector<int>
+// are not.
+template <typename Reference>
+concept writable = std::is_lvalue_reference_v<Reference> && !std::is_const_v<std::remove_reference_t<Reference>>;
+
 // True if a cast of n to U keeps the value. For a floating-point n, that
 // means a whole number in range. NaN and infinity are not representable.
 template <std::integral U, number N>
@@ -941,16 +947,32 @@ public:
     // A container reads like its T: `for (int score : scores)`, scores[0] and
     // scores.size(). These are the functions that the standard library calls for
     // any container. For the others, use ->: name->substr(0, 3). All of them are
-    // const, because a change to an element can break a rule. A type with the
-    // rule Secret has none of them. std::format prints everything that has a
+    // const, because a change to an element can break a rule. So a std::span<int>
+    // has only size() and empty(), and a std::span<const int> has all of them. A
+    // type with the rule Secret has none. std::format prints everything that has a
     // begin and an end.
-    constexpr auto begin() const requires (open_class && requires(const T& c) { c.begin(); }) { return value_.begin(); }
-    constexpr auto end() const requires (open_class && requires(const T& c) { c.end(); }) { return value_.end(); }
+    constexpr auto begin() const
+        requires (open_class && requires(const T& c) { *c.begin(); requires !detail::writable<decltype(*c.begin())>; })
+    {
+        return value_.begin();
+    }
+    constexpr auto end() const
+        requires (open_class && requires(const T& c) { c.end(); requires !detail::writable<decltype(*c.begin())>; })
+    {
+        return value_.end();
+    }
     constexpr auto size() const requires (open_class && requires(const T& c) { c.size(); }) { return value_.size(); }
-    constexpr auto data() const requires (open_class && requires(const T& c) { c.data(); }) { return value_.data(); }
+    constexpr auto data() const
+        requires (open_class && requires(const T& c) { *c.data(); requires !detail::writable<decltype(*c.data())>; })
+    {
+        return value_.data();
+    }
     constexpr bool empty() const requires (open_class && requires(const T& c) { c.empty(); }) { return value_.empty(); }
     constexpr decltype(auto) operator[](std::size_t i) const
-        requires (open_class && requires(const T& c) { c.size(); c[i]; })   // not a std::shared_ptr
+        requires (open_class && requires(const T& c) {
+            c.size();   // not a std::shared_ptr
+            requires !detail::writable<decltype(c[i])>;
+        })
     {
         return value_[i];
     }

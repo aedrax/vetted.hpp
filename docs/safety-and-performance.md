@@ -153,6 +153,9 @@ value is in use, validate a type that owns it, such as
 `Validated<std::string, ...>`. A view is fine for a string literal, or for a
 buffer that nothing changes while the value is in use.
 
+A `std::span<int>` also lets its own holder change the elements, through `get()`.
+Use a `std::span<const int>` if nobody has to write.
+
 A rule that reads only the pointer, such as `NotNull`, still holds.
 
 ## A read does not copy, so keep the value alive

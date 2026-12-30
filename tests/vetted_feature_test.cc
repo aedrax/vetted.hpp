@@ -372,6 +372,9 @@ static_assert(std::ranges::bidirectional_range<Validated<std::set<int>, NonEmpty
 template <typename V>
 concept Writes = requires(V& v) { v[0] = 1; } || requires(V& v) { *v.begin() = 1; } || requires(V& v) { *v.data() = 1; };
 static_assert(!Writes<Scores> && !Writes<Matrix> && Writes<std::vector<int>>);
+using Pixels = Validated<std::span<int>, NonEmpty>;
+static_assert(!Writes<Pixels> && !std::ranges::range<Pixels> && Writes<std::span<int>>);
+static_assert(!Writes<Validated<std::span<const int>, NonEmpty>> && !Writes<Validated<std::vector<int*>, NonEmpty>>);
 
 // Not for a number, a pointer or a struct.
 template <typename V>
@@ -415,11 +418,13 @@ void test_container() {
     CHECK(flags[0] && !flags[1]);
     // A list of validated text works with the rules for text and for size.
     CHECK(Each<SizeAtMost<3>>::passes(std::vector{Name{"ann"}, Name{"bob"}}));
-    // A view does not own its elements, so it lets you change them, as before.
+    // A std::span<int> lets its holder change the elements. That needs get().
     std::array<int, 2> pixels{1, 2};
-    const Validated<std::span<int>, NonEmpty> view{std::span<int>(pixels)};
-    view[0] = 7;
-    CHECK(pixels[0] == 7);
+    const Pixels view{std::span<int>(pixels)};
+    view.get()[0] = 7;
+    CHECK(pixels[0] == 7 && view.size() == 2 && !view.empty());
+    const Validated<std::span<const int>, NonEmpty> read_only{std::span<const int>(pixels)};
+    CHECK(read_only[0] == 7 && sum(read_only) == 9 && read_only.data() == pixels.data());
 #if defined(__cpp_lib_format_ranges)
     CHECK(std::format("{} {}", scores, Name{"ann"}) == "[90, 70, 80] ann");
 #endif

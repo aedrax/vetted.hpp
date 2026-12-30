@@ -565,8 +565,9 @@ If a function has one overload for `const std::vector<int>&` and one for a
 `std::span`, the call is ambiguous. Pass `scores.get()`.
 
 You cannot change an element, because the new value can break a rule. Take the
-value out, change it, and check it again. A type with the rule `Secret` has
-none of this. Use `get()`.
+value out, change it, and check it again. For the same reason, a `std::span<int>`
+has only `size()` and `empty()`. Use a `std::span<const int>`, or write through
+`get()`. A type with the rule `Secret` has none of this. Use `get()`.
 
 ### Can I read one from JSON?
 

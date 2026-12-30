@@ -61,8 +61,9 @@ next version.
 
 - A validated container reads like its `T`: a range-based `for`, `[]`,
   `size()`, `empty()`, `data()`, and a call to a function that takes a
-  `std::span`. Validated text joins with `+`. A type with the rule `Secret` has
-  none of these.
+  `std::span`. A `std::span<int>` has only `size()` and `empty()`, because its
+  elements can change. Validated text joins with `+`. A type with the rule `Secret`
+  has none of these.
 - `for_each_violation(v, visit)` calls `visit(rule)` for each rule that fails.
   Use it for error codes and translated messages.
 - `parse_violation(text)` says why `parse` fails:
