@@ -35,8 +35,9 @@ next version.
 - Clang warns about a reference from `get()` on a temporary, if you keep the
   reference. GCC did before.
 - A validated `std::string` converts to a validated `std::string_view` with the same
-  rules. If a function has an overload for that and one for a plain
-  `std::string_view`, the call is now ambiguous. Pass `name.get()`.
+  rules, and a validated `Account*` to a validated `const Account*`. If a function has an
+  overload for that and one for a plain `std::string_view` or `const Account*`, the call is
+  now ambiguous. Pass `name.get()`.
 - A null `const char*` fails for every class that takes one, before the rules run. If
   null has a meaning for your class, make the object first: `try_from(Label(text))`.
 - A `char` in a message prints as a character: `value 'x'` was `value 120`.

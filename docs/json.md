@@ -53,6 +53,10 @@ struct nlohmann::adl_serializer<vetted::Validated<T, Rules...>> {
 its own exception if the field has the wrong type or is missing. Both come from
 `std::exception`.
 
+Always write `.get<Quantity>()`. Do not give the JSON value to the type:
+`Quantity::try_from(body["quantity"])` accepts 65537 as a 1, because nlohmann/json
+converts the value to an `int16_t` before the library sees it.
+
 `check_numbers` is important. Without it, 70000 becomes 4464 before a rule can see
 it. It looks at a number, an `enum class`, a list, and a map with text as the key,
 at any depth. It does not look into a struct of your own, a `std::pair`, a
