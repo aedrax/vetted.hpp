@@ -19,6 +19,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
@@ -1053,6 +1054,15 @@ struct Json {
     Json(const std::pair<A, B>& p) : text("[" + Json(p.first).text + "," + Json(p.second).text + "]") {}
     bool operator==(const Json&) const = default;
 };
+// Its == is an error for anything but the same type, and a test of it too.
+struct StrictId {
+    int n;
+    template <typename T>
+    constexpr auto operator==(const T& other) const { return n == other.n; }
+    bool operator<(const StrictId& other) const { return n < other.n; }
+};
+std::map<StrictId, int> strict_keys{{StrictId{1}, 10}};
+std::map<std::tuple<int, int>, int> board{{{1, 2}, 3}};
 int looks = 0;
 struct CountingOrder { bool operator()(int a, int b) const { ++looks; return a < b; } };
 std::map<int, int, CountingOrder> many_keys;
@@ -1070,6 +1080,10 @@ void test_map() {
     using JsonItem = Validated<Json, InVar<prices>>;
     CHECK(JsonItem::try_from(Json("tea")) && !JsonItem::try_from(Json("milk")) && !JsonItem::try_from(Json(std::pair("tea", 3))));
     CHECK(JsonItem::violation(Json("milk")) == "value: expected one of {\"coffee\" \"tea\"}");
+    CHECK(InVar<strict_keys>::passes(StrictId{1}) && !InVar<strict_keys>::passes(StrictId{2}) && InVar<strict_keys>::requirement() == "one of {(no text)}");
+    CHECK(InVar<board>::passes(std::tuple(1, 2)) && !InVar<board>::passes(std::tuple(2, 1)));
+    CHECK(InVar<board>::passes(decltype(board)::value_type{{1, 2}, 3}) && !InVar<board>::passes(decltype(board)::value_type{{1, 2}, 4}));
+    CHECK(InVar<board>::passes(std::pair(std::tuple(1, 2), 3)) && !InVar<board>::passes(std::pair(std::tuple(1, 2), 4)));
     // It looks for the key, and does not read the whole map.
     for (int i = 0; i < 10000; ++i) many_keys[i] = i;
     looks = 0;

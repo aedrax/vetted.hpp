@@ -2902,12 +2902,21 @@ concept map = requires(const C& c) {
     requires std::same_as<std::remove_cvref_t<decltype((*std::begin(c)).first)>, typename C::key_type>;
 };
 
+// True if V is the type of an element of the map C, with a const key or not.
+template <typename C, typename V>
+concept entry_of = std::is_same_v<V, std::pair<const typename C::key_type, typename C::mapped_type>> ||
+                   std::is_same_v<V, std::pair<typename C::key_type, typename C::mapped_type>>;
+
 // What InVar compares a V with: the key of an element of a map, or the element of any
 // other container. Also the element of a map, if a V compares only with that. The key is
-// first, because a JSON value compares with both.
-template <typename C, typename V = std::nullptr_t>
+// first, because a JSON value compares with both. The type decides first: with some types,
+// such as a std::pair and a std::tuple in C++23, the test of == is an error itself. With no
+// V, this gives what the message shows.
+template <typename C, typename V = void>
 constexpr const auto& listed(const auto& element) {
     if constexpr (!map<bare_type<C>>) return element;
+    else if constexpr (std::is_void_v<V> || std::is_same_v<V, typename bare_type<C>::key_type>) return element.first;
+    else if constexpr (entry_of<bare_type<C>, V>) return element;
     else if constexpr (requires(const V& v) { v == element.first; } || !requires(const V& v) { v == element; }) return element.first;
     else return element;
 }
