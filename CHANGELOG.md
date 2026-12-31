@@ -13,6 +13,8 @@ next version.
 
 - The header compiles with MSVC. 0.6.1 and 0.7.0 did not: MSVC gave the error C2888.
   It gives no warning with `/W4` either.
+- GCC 16 gives no warning (`-Wsfinae-incomplete`) for a rule that comes later in the file
+  than a type with it inside another rule: `Not<IsPrime>`.
 
 ## 0.7.0 - 2026-12-29
 

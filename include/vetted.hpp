@@ -1759,9 +1759,15 @@ struct AnyOf;
 namespace detail {
 
 // False for a rule that has no definition yet. A variable and not a concept, because
-// GCC stops when the result of a concept changes later in the file.
+// GCC stops when the result of a concept changes later in the file. It does not use
+// sizeof(Rule): with that, GCC 16 warns at the definition. It looks for the copy assignment
+// first, because a function of the rule that returns `auto` can need a type that comes later.
+// A rule with a const member has no copy assignment. For that one, it looks for `passes`.
 template <typename Rule>
-constexpr bool is_defined = requires { sizeof(Rule); };
+constexpr bool is_defined = requires { &Rule::passes; };
+template <typename Rule>
+    requires requires { static_cast<Rule& (Rule::*)(const Rule&)>(&Rule::operator=); }
+constexpr bool is_defined<Rule> = true;
 
 // True if every rule takes a V. The rules use it as `const fits<Rule> auto& v`,
 // because GCC 11 and 12 can crash on a `requires fits<decltype(v), Rule>`.

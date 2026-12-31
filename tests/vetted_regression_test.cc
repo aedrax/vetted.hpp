@@ -1239,6 +1239,27 @@ struct IsPrime {
     static std::string requirement() { return "a prime"; }
 };
 
+// A rule with a requirement() that returns `auto`, and a type that comes later.
+template <typename Table>
+struct KnownId {
+    static bool passes(const auto& id) { return Table::has(id); }
+    static auto requirement() { return "in the table " + Table::name(); }
+};
+struct Users;
+using NewId = Validated<int, Not<KnownId<Users>>, AnyOf<Not<KnownId<Users>>, IsPrime>, Named<Not<KnownId<Users>>, "new">>;
+struct Users {
+    static bool has(int id) { return id == 7; }
+    static std::string name() { return "users"; }
+};
+
+// A rule without a copy assignment. The `using` line stops a parameter that is too small there too.
+struct Fixed {
+    const int limit = 5;
+    static bool passes(int n) { return n > 0; }
+    static std::string requirement() { return "fixed"; }
+};
+static_assert(fit<int, Not<Fixed>> && !fit<long long, Not<Fixed>> && !fit<long long, AnyOf<Fixed, Positive>>);
+
 // A rule that needs the definition of the element type, inside another rule.
 template <typename T>
 struct FitsPage {
@@ -1307,6 +1328,7 @@ void test_recursive() {
     CHECK(AnyNegative::try_from({{1, -2}}) && !AnyNegative::try_from({{1, 2}}));
     using Tree = Validated<Branch, Named<Sized, "sized">, Not<Not<Sized>>, AnyOf<Sized, AllOf<Sized>>>;
     CHECK(Tree::try_from(Branch{1, {Branch{2, {}}}}) && !Tree::try_from(Branch{1, {Branch{0, {}}}}));
+    CHECK(NewId::violation(7) == "value 7: expected not in the table users" && NewId::try_from(8));
     CHECK(ZeroOrPrime::try_from(5) && !ZeroOrPrime::try_from(4) && Primes::try_from({2, 3}) && !Primes::try_from({2, 4}));
     using Positives = Validated<lib::List, Each<Positive>>;
     CHECK(Positives::try_from(lib::List{{1, 2}}) && !Positives::try_from(lib::List{{1, 0}}));

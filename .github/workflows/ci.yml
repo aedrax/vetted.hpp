@@ -51,7 +51,9 @@ jobs:
           - { os: ubuntu-26.04, cxx: g++-15 }
           - { os: ubuntu-26.04, cxx: g++-15, flags: "-fsanitize=address,undefined -fno-sanitize-recover=all" }
           - { os: ubuntu-24.04, cxx: clang++-18 }
+          - { os: ubuntu-26.04, cxx: g++-16, install: g++-16 }
           - { os: ubuntu-26.04, cxx: clang++-21 }
+          - { os: ubuntu-26.04, cxx: clang++-22, install: clang-22 }
           - { os: macos-26, cxx: clang++ }
           - { os: windows-2025, cxx: cl }
     env:
@@ -59,6 +61,8 @@ jobs:
       CXXFLAGS: ${{ matrix.toolchain.flags }}
     steps:
       - uses: actions/checkout@v7
+      - if: matrix.toolchain.install
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.toolchain.install }}
       - run: cmake -S . -B build -DCMAKE_CXX_STANDARD=${{ matrix.standard }}
       # Visual Studio needs the configuration here. The other generators ignore it.
       - run: cmake --build build --config Release --parallel 4
