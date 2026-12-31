@@ -16,6 +16,9 @@ the changes up to the next version.
   for a smart pointer, write `owner.get().use_count()` and not `owner->use_count()`.
 - The messages of `Sorted` and `Unique` say which element:
   `element 2: value 50: expected sorted` was `value: expected sorted`.
+- A `bool` in a message prints as `true` or `false`: `value false: expected one of {true}`
+  was `value 0: expected one of {1}`. A number that a `bool` cannot hold gives
+  `value 2: expected 0 or 1`.
 - `OnlyChars` and `OnlyCharsVar` with a character outside ASCII reject text that they
   accepted before, because they compare whole characters now. See "Fixed".
 - Clang 20 and later warn if you make a validated `std::string_view` or `std::span` from a

@@ -961,7 +961,7 @@ void test_order() {
     CHECK(Validated<Numbers, Unique>::violation({3, 1, 2, 5, 1}) == "element 4: value 1: expected without duplicates");
     CHECK(Validated<std::vector<std::string>, Unique>::violation({"b", "a", "b"}) == "element 2: value \"b\": expected without duplicates");
     CHECK(Validated<std::vector<Point>, Unique>::violation({{1, 2}, {1, 2}}) == "element 1: value: expected without duplicates");
-    CHECK(Validated<std::vector<bool>, Unique>::violation({true, false, true}) == "element 2: value 1: expected without duplicates");
+    CHECK(Validated<std::vector<bool>, Unique>::violation({true, false, true}) == "element 2: value true: expected without duplicates");
     CHECK(Validated<Numbers, Secret, Sorted>::violation({2, 1}) == "element 1: value: expected sorted");
     using Codes = std::vector<Validated<int, Secret>>;
     CHECK(Validated<Codes, Unique>::violation(Codes{Validated<int, Secret>{7}, Validated<int, Secret>{7}}) == "element 1: value: expected without duplicates");

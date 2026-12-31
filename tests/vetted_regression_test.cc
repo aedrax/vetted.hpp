@@ -136,7 +136,7 @@ void test_not_representable() {
     CHECK(Quantity::violation(70000) == "value 70000: expected representable in a signed 16-bit integer");
     CHECK(Quantity::violation(5000) == "value 5000: expected <= 1000");
     CHECK(Any<uint8_t>::violation(-1) == "value -1: expected representable in an unsigned 8-bit integer");
-    CHECK(Any<bool>::violation(2) == "value 2: expected representable in an unsigned 1-bit integer");
+    CHECK(Any<bool>::violation(2) == "value 2: expected 0 or 1");
     CHECK(!Quantity::violation(250));
 
     // At runtime, because GCC 11 cannot compare a NaN at compile time.
@@ -1470,6 +1470,26 @@ void test_only_chars() {
     CHECK(Validated<std::string, OnlyChars<"\u00e9">>::violation("\u00a9") == "value \"\u00a9\": expected only characters from \"\u00e9\"");
 }
 
+// ---------------------------------------------------------------------------
+// 24. A bool in a message is true or false, and not 1 or 0
+// ---------------------------------------------------------------------------
+
+struct OneItem { operator int() const { return 1; } explicit operator bool() const { return true; } };
+inline std::atomic<bool> required{true};
+inline std::vector<bool> allowed_flags{true};
+
+void test_bool() {
+    using Terms = Validated<bool, In<true>>;
+    CHECK(Terms::violation(false) == "value false: expected one of {true}" && Terms::violation(0) == "value false: expected one of {true}");
+    CHECK(Terms::violation(2) == "value 2: expected 0 or 1");
+    CHECK(Validated<bool, NotIn<true>>::violation(true) == "value true: expected not one of {true}");
+    CHECK(Validated<bool, AtLeastVar<required>>::violation(false) == "value false: expected >= true");
+    CHECK(Validated<bool, InVar<allowed_flags>>::violation(false) == "value false: expected one of {true}");
+    CHECK(Validated<std::vector<bool>, Each<In<true>>>::violation({true, false}) == "element 1: value false: expected one of {true}");
+    // Not for a number, or for a class that has one
+    CHECK(detail::to_text(1) == "1" && detail::to_text(OneItem{}) == "1" && detail::to_text(std::integral_constant<int, 1>{}) == "1");
+}
+
 }  // namespace
 
 int main() {
@@ -1499,6 +1519,7 @@ int main() {
     test_validated_numbers();
     test_not_null_inside();
     test_only_chars();
+    test_bool();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

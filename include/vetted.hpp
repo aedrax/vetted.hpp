@@ -395,12 +395,19 @@ struct finds_secret : std::bool_constant<has_secret<V>> {};
 template <typename V>
 constexpr bool has_own_rules = is_validated<V> || has_secret<V>;
 
+// True for a bool, and for a class that converts to one, such as an element of a
+// std::vector<bool>. For a class that converts to an int, C++ takes the second function.
+std::true_type  is_truth(bool);
+std::false_type is_truth(int);
+template <typename V>
+concept truth = requires(const V& v) { requires decltype(detail::is_truth(v))::value; };
+
 // A value as text, for the error messages. Floating point uses std::format
 // when the library has it: 1e9 prints as "1e+09" and 0.1 as "0.1", not as
-// "1000000000.000000" and "0.100000". Other numbers use std::to_string.
-// Integers print the same either way, and std::to_string also accepts a bool, or
-// a type that converts to a number. A Validated prints as its T, or as "(secret)" if
-// it has the rule Secret. A char prints
+// "1000000000.000000" and "0.100000". A bool prints as "true" or "false". Other
+// numbers use std::to_string. Integers print the same either way, and std::to_string
+// also accepts a type that converts to a number. A Validated prints as its T, or as
+// "(secret)" if it has the rule Secret. A char prints
 // as a character: 'x'. An int8_t and a uint8_t are other types, and print as
 // numbers. An enum class prints as its number, because C++20 cannot read the name
 // of an enumerator. Text prints in quotes, and a null pointer as "null". A
@@ -431,7 +438,8 @@ std::string to_text(const V& v) {
     } else if constexpr (duration<V>) {
         return to_text(v.count()) + unit<V::period::num, V::period::den>();
     } else if constexpr (requires { std::to_string(v); }) {
-        return std::to_string(v);
+        if constexpr (truth<V>) return v ? "true" : "false";
+        else return std::to_string(v);
 #if defined(__cpp_lib_format)
     } else if constexpr (date<V>) {
         return std::format("{}", v);
@@ -1776,6 +1784,7 @@ template <std::integral U>
 struct FitsIn {
     static constexpr bool passes(detail::bare_number auto v) { return detail::representable<U>(detail::bare(v)); }
     static std::string requirement() {
+        if (std::is_same_v<U, bool>) return "0 or 1";
         return std::string("representable in ") + (std::is_signed_v<U> ? "a signed " : "an unsigned ") +
                std::to_string(std::numeric_limits<U>::digits + std::is_signed_v<U>) + "-bit integer";
     }

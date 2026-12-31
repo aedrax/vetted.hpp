@@ -473,7 +473,7 @@ Quantity::for_each_violation(5000, [&](auto rule) { codes.push_back(code(rule));
 
 The error message prints the value when it is a number, and quotes it when it
 is text (`std::string`, `std::string_view`). A `char` prints as a character, `'x'`,
-and an `int8_t` or `uint8_t` as a number. An `enum class` prints as its
+a `bool` as `true` or `false`, and an `int8_t` or `uint8_t` as a number. An `enum class` prints as its
 number, because C++20 cannot read the name of an enumerator. A `std::chrono`
 duration prints with its unit: `value 6000ms: expected <= 5s`. A date prints if the
 standard library has `std::format`: `value 1970-01-01: expected >= 2024-10-04`. For a
