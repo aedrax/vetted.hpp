@@ -1000,6 +1000,38 @@ void test_order() {
     CHECK(Validated<Numbers, Unique>::violation(many) == "element 1999999: value 7: expected without duplicates");
 }
 
+// ---------------------------------------------------------------------------
+// 17. InVar over a map: the value is one of its keys
+// ---------------------------------------------------------------------------
+
+std::map<std::string, int> prices{{"tea", 3}, {"coffee", 4}};
+std::map<std::string, int, std::less<>> stock{{"tea", 30}};
+std::unordered_map<int, std::string> cities{{7, "Bergen"}};
+const std::map<int, bool> no_keys;
+std::multimap<unsigned, int> ports{{4294967295u, 1}, {80, 2}};
+std::map<double, int> rates{{0.5, 1}};
+Validated<std::map<int, int>, NonEmpty> checked_keys{std::map<int, int>{{5, 6}}};
+int looks = 0;
+struct CountingOrder { bool operator()(int a, int b) const { ++looks; return a < b; } };
+std::map<int, int, CountingOrder> many_keys;
+
+void test_map() {
+    using Item = Validated<std::string, InVar<prices>>;
+    CHECK(Item::try_from("tea") && !Item::try_from("milk") && !Item::try_from("3"));
+    CHECK(Item::violation("milk") == "value \"milk\": expected one of {\"coffee\" \"tea\"}");
+    CHECK(Validated<std::string_view, InVar<prices>>::try_from("tea") && Validated<std::string_view, InVar<stock>>::try_from("tea") && !InVar<stock>::passes("milk"));
+    CHECK(Validated<int, InVar<cities>>::try_from(7) && Validated<int, InVar<cities>>::violation(8) == "value 8: expected one of {7}");
+    CHECK(Validated<int, NotInVar<cities>>::try_from(8) && Validated<int, NotInVar<cities>>::violation(7) == "value 7: expected not one of {7}");
+    CHECK(!InVar<no_keys>::passes(0) && InVar<no_keys>::requirement() == "one of {}" && InVar<checked_keys>::passes(5) && !InVar<checked_keys>::passes(6));
+    CHECK(!InVar<ports>::passes(-1) && InVar<ports>::passes(80) && InVar<ports>::passes(4294967295ll) && InVar<rates>::passes(0.5f) && !InVar<rates>::passes(1.0));
+    CHECK(InVar<prices>::passes(std::pair<const std::string, int>("tea", 3)) && !InVar<prices>::passes(std::pair<const std::string, int>("tea", 4)));
+    // It looks for the key, and does not read the whole map.
+    for (int i = 0; i < 10000; ++i) many_keys[i] = i;
+    looks = 0;
+    CHECK(InVar<many_keys>::passes(9999) && !InVar<many_keys>::passes(10000) && looks < 100);
+}
+static_assert(!RuleFor<InVar<prices>, int> && !RuleFor<InVar<cities>, std::string> && RuleFor<InVar<prices>, std::string>);
+
 }  // namespace
 
 int main() {
@@ -1027,6 +1059,7 @@ int main() {
     test_member();
     test_characters();
     test_order();
+    test_map();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

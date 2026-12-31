@@ -334,7 +334,7 @@ a value is built, and never again.
 |---|---|
 | `AtLeastVar<v>`, `AtMostVar<v>`, `GreaterThanVar<v>`, `LessThanVar<v>` | `AtLeast<N>` and the others, with `v` as the bound |
 | `BetweenVar<lo, hi>` | `Between<Lo, Hi>` |
-| `InVar<c>`, `NotInVar<c>` | `In<...>`, `NotIn<...>`, where `c` is a container of allowed values. For a long list, use a `std::set` or a `std::unordered_set`. |
+| `InVar<c>`, `NotInVar<c>` | `In<...>`, `NotIn<...>`, where `c` is a container of allowed values, or a `std::map` with those values as its keys. For a long list, use a `std::set` or a `std::unordered_set`. |
 | `MultipleOfVar<v>`, `AlignedVar<v>` | `MultipleOf<N>`. If `v` is 0, only 0 passes. |
 | `FitsInBitsVar<v>`, `OnlyBitsVar<v>`, `HasBitsVar<v>` | `FitsInBits<N>`, `OnlyBits<Mask>`, `HasBits<Mask>` |
 | `SizeIsVar<v>`, `SizeAtLeastVar<v>`, `SizeAtMostVar<v>`, `SizeBetweenVar<lo, hi>` | the size rules |

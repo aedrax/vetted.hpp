@@ -329,8 +329,11 @@ allowed values. The text rules take anything that converts to
 `std::string_view`. A `std::atomic` works everywhere a number does. The rule
 reads it with `load()`.
 
-`InVar` finds the value in a `std::set` or a `std::unordered_set` by its key, if the
-elements have the type `T`. It reads any other container from the start, so use a
+`InVar` takes a `std::map` or a `std::unordered_map` too. The value must then be one of its
+keys: `Validated<std::string, InVar<prices>>` is the name of something that has a price.
+
+`InVar` finds the value in a set or a map by its key, if the
+keys have the type `T`. It reads any other container from the start, so use a
 set for a list with thousands of values. The message shows the first 500 bytes of a
 long list, and then the number of values: `one of {1 2 3 ... (100000 values)}`.
 

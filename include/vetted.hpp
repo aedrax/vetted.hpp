@@ -2717,12 +2717,29 @@ constexpr auto current(const V& var) {
     }
 }
 
-// A set that finds a V by its key: std::set, std::unordered_set, and so on. V is
+// A container with a key and a value in each element: std::map, std::unordered_map, and so on.
+template <typename C>
+concept map = requires(const C& c) {
+    typename C::mapped_type;
+    requires std::same_as<std::remove_cvref_t<decltype((*std::begin(c)).first)>, typename C::key_type>;
+};
+
+// What InVar compares a V with: the key of an element of a map, or the element of any
+// other container. Also the element of a map, if a V compares with that.
+template <typename C, typename V = std::nullptr_t>
+constexpr const auto& listed(const auto& element) {
+    if constexpr (map<bare_type<C>> && !requires(const V& v) { v == element; }) return element.first;
+    else return element;
+}
+template <typename C>
+using listed_type = decltype(detail::listed<C>(*std::begin(std::declval<C&>())));
+
+// A set or a map that finds a V by its key: std::set, std::unordered_map, and so on. V is
 // the type of the key, or both are text. With another number, find() would
 // convert it: -1 is in a std::set<unsigned> that has 4294967295.
 template <typename C, typename V>
 concept finds = requires(const C& c, const V& v) {
-    requires std::same_as<typename C::key_type, typename C::value_type>;
+    requires std::same_as<typename C::key_type, typename C::value_type> || map<C>;
     requires std::same_as<V, typename C::key_type> || (text<V> && text<typename C::key_type>);
     c.find(v) == c.end();
 };
@@ -2824,21 +2841,24 @@ struct HasBitsVar {
 };
 
 // Passes if the value is in the container that Allowed names. Any container
-// you can iterate: std::vector, std::array, std::set, and so on. A set finds the
+// you can iterate: std::vector, std::array, std::set, and so on. Of a std::map or a
+// std::unordered_map, the value must be one of the keys. A set and a map find the
 // value by its key. Any other container is read from the start. The message shows
 // the first values if the list is long: "one of {1 2 3 ... (1000 values)}".
 template <auto& Allowed>
 struct InVar {
-    static constexpr bool passes(const detail::has_equal<decltype(*std::begin(Allowed))> auto& v) {
-        if constexpr (detail::finds<std::remove_cvref_t<decltype(Allowed)>, std::remove_cvref_t<decltype(v)>>) {
+    static constexpr bool passes(const detail::has_equal<detail::listed_type<decltype(Allowed)>> auto& v) {
+        using C = std::remove_cvref_t<decltype(Allowed)>;
+        using V = std::remove_cvref_t<decltype(v)>;
+        if constexpr (detail::finds<C, V>) {
             // The set can have a comparison of its own, and a std::set finds a NaN
             // that it does not have. So the value that it finds must be equal too.
             const auto found = Allowed.find(v);
             if (found == Allowed.end()) return false;
-            if (detail::equal(v, *found)) return true;
+            if (detail::equal(v, detail::listed<C, V>(*found))) return true;
         }
         for (const auto& a : Allowed) {
-            if (detail::equal(v, a)) return true;
+            if (detail::equal(v, detail::listed<C, V>(a))) return true;
         }
         return false;
     }
@@ -2850,7 +2870,7 @@ struct InVar {
                 if constexpr (requires { std::size(Allowed); }) s += "(" + std::to_string(std::size(Allowed)) + " values) ";
                 break;
             }
-            s += detail::to_text(a) + " ";
+            s += detail::to_text(detail::listed<decltype(Allowed)>(a)) + " ";
         }
         if (s.back() == ' ') s.back() = '}'; else s += '}';
         return s;

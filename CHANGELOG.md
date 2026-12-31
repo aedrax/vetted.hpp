@@ -34,6 +34,7 @@ the changes up to the next version.
 - `CharactersIs`, `CharactersAtLeast`, `CharactersAtMost` and `CharactersBetween` count the
   characters in UTF-8 text. The size rules count bytes. Each one has a `Var` form. See
   [docs/rules.md](docs/rules.md#characters-and-bytes).
+- `InVar` and `NotInVar` take a `std::map` or a `std::unordered_map`, and compare with its keys.
 - The CMake option `VETTED_INSTALL`. Set it to `OFF` if an install of your project must
   not have `vetted.hpp` in it.
 - `Unique` takes one pass for a sorted list of numbers or text. It compared every pair.
