@@ -443,8 +443,8 @@ AtMost<100>` are different rules. The order of rules does not affect
 conversion.
 
 Two types with a different `T` convert in the same way in two cases: a
-`std::string` to a `std::string_view`, and a pointer to a pointer to `const` or to
-a base class. See [docs/rules.md](docs/rules.md#types-with-a-related-t).
+`std::string` to a `std::string_view` (or a `std::wstring` to its view), and a pointer to a
+pointer to `const` or to a base class. See [docs/rules.md](docs/rules.md#types-with-a-related-t).
 
 ```cpp
 void greet(Validated<std::string_view, NonEmpty> name);
@@ -619,7 +619,8 @@ argument that you move in is not copied. `Comment c{std::move(text)}` leaves
 cannot be copied works, such as `Validated<std::unique_ptr<int>, NotNull>`.
 
 A `Validated<std::string, ...>` also takes a `std::string_view`, and copies the
-text: `Comment::try_from(line.substr(0, 20))`.
+text: `Comment::try_from(line.substr(0, 20))`. A `Validated<std::wstring, ...>` takes a
+`std::wstring_view`.
 
 ### Is there a default constructor?
 
@@ -741,7 +742,8 @@ it. There is no module `vetted`.
 
 Yes. A `Validated<std::string, ...>` converts to `const std::string&` and to
 `std::string_view`, with no copy. If a function has an overload for each one,
-the call is ambiguous. Pass `name.get()`.
+the call is ambiguous. Pass `name.get()`. A `std::wstring` converts to a `std::wstring_view`
+in the same way, and a `std::u8string` to a `std::u8string_view`.
 
 A `std::filesystem::path` takes text through a template, and a template does not
 see a conversion. So write `directory / name.get()`. A `std::ifstream` takes `name`

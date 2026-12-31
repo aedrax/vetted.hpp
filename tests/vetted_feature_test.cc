@@ -721,6 +721,11 @@ static_assert(std::is_constructible_v<NameView, Validated<std::string, NonEmpty>
 static_assert(!converts<NameText::With<Secret>, NameView> && converts<NameText::With<Secret>, NameView::With<Secret>>);
 static_assert(!converts<std::string, NameView> && !converts<std::string_view, NameView>);
 
+// The same for the other strings. No string converts to the view of another one.
+static_assert(converts<Validated<std::wstring, NonEmpty>, std::wstring_view> && converts<Validated<std::u16string, NonEmpty>, Validated<std::u16string_view, NonEmpty>>);
+static_assert(!converts<Validated<std::wstring>, std::string_view> && !converts<Validated<std::string>, std::wstring_view> && !converts<Validated<std::wstring>, std::u16string_view>);
+static_assert(!converts<Validated<std::wstring, Secret, NonEmpty>, Validated<std::wstring_view, NonEmpty>> && !converts<Validated<std::wstring>, Validated<std::wstring_view, NonEmpty>>);
+
 struct Animal { int legs = 4; };
 struct Collar { int id = 0; };
 struct Dog : Collar, Animal {};   // the Animal in a Dog has another address
@@ -759,9 +764,37 @@ static_assert(!takes_other<Validated<bool>, Owned<std::shared_ptr<Dog>>> && !tak
 static_assert(!converts<Validated<int, Positive>, Validated<int16_t, Positive>> && !converts<Validated<int16_t, Positive>, Validated<int, Positive>>);
 
 std::size_t view_size(NameView name) { return name.size(); }
+template <typename View>
+std::size_t size_of_view(View view) { return view.size(); }
 int legs(Owned<const Animal*> animal) { return animal->legs; }
 
+template <typename String>
+void test_string() {
+    using C     = typename String::value_type;
+    using View  = std::basic_string_view<C>;
+    using Text  = Validated<String, NonEmpty, SizeAtMost<4>>;
+    using AView = Validated<View, NonEmpty>;
+    const String ann{C('a'), C('n'), C('n')};
+    const View   view = ann;
+    const Text   name{view};   // copies the text
+    CHECK(name == ann && name == view && Text::try_from(view) == name && !Text::try_from(View()) && Text::violation(View()) && Text::violations(View()).size() == 1);
+    CHECK(size_of_view<View>(name) == 3 && size_of_view<AView>(name) == 3 && AView{name}.data() == name.data());   // no copy
+    using Letters = Validated<View, NonEmpty, Unique>;
+    CHECK(!Letters::try_from(name) && Letters::try_from(Text{String(1, C('a'))}));
+    CHECK((name + ann).size() == 6 && (ann + name).size() == 6 && (name + name).size() == 6 && (name + C('s')).size() == 4);
+#if defined(__cpp_lib_expected)
+    CHECK(Text::check(view) == name && !Text::check(View()));
+#endif
+}
+
 void test_related() {
+    test_string<std::string>();
+    test_string<std::wstring>();
+    test_string<std::u16string>();
+    test_string<std::u32string>();
+#if defined(__cpp_char8_t)
+    test_string<std::u8string>();
+#endif
     const Owned<std::shared_ptr<Dog>> rex{std::make_shared<Dog>()};
     CHECK(SharedConstDog::try_from(rex)->get() == rex.get() && SharedConstDog{rex}->legs == 4);
     rex->legs = 3;

@@ -137,7 +137,7 @@ every rule of the target, and the rule `Secret` must not get lost:
   goes where a `Validated<std::string_view, NonEmpty>` is expected, with no copy.
   The view refers to the string, so do not keep it longer than the string. Clang
   warns about the simple cases. The other direction is explicit, because it copies
-  the text.
+  the text. A `std::wstring`, a `std::u8string` and so on go to their own view in the same way.
 - **A pointer to a pointer to `const` or to a base class.** This works for raw
   pointers, and for a `std::shared_ptr` or a `std::unique_ptr` (which must be
   moved). The target can have only the rules `NotNull`, `Secret` and `Tag`, or a

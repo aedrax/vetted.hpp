@@ -21,6 +21,9 @@ the changes up to the next version.
   `value 2: expected 0 or 1`.
 - `OnlyChars` and `OnlyCharsVar` with a character outside ASCII reject text that they
   accepted before, because they compare whole characters now. See "Fixed".
+- A validated `std::wstring`, `std::u8string` or other string converts to its view, as a
+  `std::string` does. If a function has an overload for `const std::wstring&` and one for
+  `std::wstring_view`, the call is now ambiguous. Pass `title.get()`.
 - Clang 20 and later warn if you make a validated `std::string_view` or `std::span` from a
   temporary `std::string` or list and keep it: `auto title = Title::try_from(load());`. It
   refers to text that is gone. A type with a `std::string` owns its text.
@@ -38,6 +41,9 @@ the changes up to the next version.
 - `CharactersIs`, `CharactersAtLeast`, `CharactersAtMost` and `CharactersBetween` count the
   characters in UTF-8 text. The size rules count bytes. Each one has a `Var` form. See
   [docs/rules.md](docs/rules.md#characters-and-bytes).
+- A validated `std::wstring`, `std::u8string`, `std::u16string` or `std::u32string` works like
+  a `std::string` in three more ways: `Title::try_from(view)` takes its view, a
+  `std::wstring_view` parameter takes it with no copy, and it joins with `+`.
 - `InVar` and `NotInVar` take a `std::map` or a `std::unordered_map`, and compare with its keys.
 - The CMake option `VETTED_INSTALL`. Set it to `OFF` if an install of your project must
   not have `vetted.hpp` in it.

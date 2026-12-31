@@ -654,29 +654,46 @@ template <typename U, typename T>
 concept holds_related = is_validated<U> && std::convertible_to<const typename U::value_type&, T> &&
                         !c_string<typename U::value_type, T>;
 
-// A std::string. A std::string_view of it has the same text, so it passes the
-// same rules.
+// A std::string, a std::wstring, and so on.
 template <typename T>
 constexpr bool is_string = false;
-template <typename Allocator>
-constexpr bool is_string<std::basic_string<char, std::char_traits<char>, Allocator>> = true;
+template <typename C, typename Allocator>
+constexpr bool is_string<std::basic_string<C, std::char_traits<C>, Allocator>> = true;
 
-// A validated std::string without the rule Secret.
-template <typename V>
-concept open_string = is_validated<V> && is_string<typename held<V>::type> && !has_secret<V>;
+// The view of a string: a std::string_view for a std::string, and a std::wstring_view for a
+// std::wstring. It has the same text, so it passes the same rules. For another class, a
+// std::string_view.
+template <typename T>
+struct view_of {
+    using type = std::string_view;
+};
+template <typename C, typename Traits, typename Allocator>
+struct view_of<std::basic_string<C, Traits, Allocator>> {
+    using type = std::basic_string_view<C, Traits>;
+};
+template <typename T>
+concept has_view = (text<T> || is_string<T>) && !std::same_as<T, typename view_of<T>::type>;
 
-// What else becomes a T, and is not a T: text that converts only through a
-// std::string_view, such as a std::string_view for a std::string, and a Validated
+// T is the view of the string in U, a Validated without the rule Secret.
+template <typename U, typename T>
+concept views = is_validated<U> && is_string<typename held<U>::type> && !has_secret<U> &&
+                std::same_as<T, typename view_of<typename held<U>::type>::type>;
+
+// Text that converts to a T only through a view, such as a std::string_view for a std::string.
+template <typename U, typename T>
+concept text_for = has_view<T> && !std::is_pointer_v<U> && !std::is_null_pointer_v<U> &&
+                   std::convertible_to<const U&, typename view_of<T>::type> && std::constructible_from<T, typename view_of<T>::type>;
+
+// What else becomes a T, and is not a T: a text_for it, and a Validated
 // with another T. That one can convert by itself, but the messages must see its rule
 // Secret. A Validated with the same T is not in this group, as for a number_holder. Neither
-// is a validated std::string with no secret for a std::string_view: it converts by itself,
-// and Clang can then see that the view refers to it.
+// is one that T views: it converts by itself, and Clang can then see that the view refers
+// to it.
 template <typename U, typename T>
 concept other_value =
     !reads_as_number<U, T> && !wrong_input<U, T> && !requires(const U& u) { detail::takes_validated<T>(u); } &&
-    (std::convertible_to<const U&, T> ? has_own_rules<U> && !(std::is_same_v<T, std::string_view> && open_string<U>)
-                                      : holds_related<U, T> ||
-                                            (text<T> && text<U> && std::constructible_from<T, std::string_view>));
+    (std::convertible_to<const U&, T> ? has_own_rules<U> && !views<U, T>
+                                      : holds_related<U, T> || text_for<U, T>);
 
 // A Validated that holds text: a std::string, a std::string_view, a const char*. And a
 // secret struct that converts to one of the last two.
@@ -850,7 +867,7 @@ class Validated {
         if constexpr (std::is_arithmetic_v<T> && detail::is_validated<U>) return static_cast<T>(u.get());   // a double for a float: no warning
         else if constexpr (std::convertible_to<const U&, T>) return u;
         else if constexpr (detail::holds_related<U, T>) return u.get();
-        else return T(std::string_view(u));
+        else return T(typename detail::view_of<T>::type(u));
     }
 
     // Runs every rule in order. The comma fold expands to
@@ -1273,10 +1290,10 @@ public:
         requires (widens<From, Proven...>)
     constexpr Validated(Validated<From, Proven...> other) : value_(std::move(other.value_)) {}
 
-    // The same from a std::string to a std::string_view. It refers to the string
-    // in `other`, so it takes a reference, and `other` must live longer.
+    // The same from a std::string to a std::string_view, or to the view of another string. It
+    // refers to the string in `other`, so it takes a reference, and `other` must live longer.
     template <typename From, RuleFor<From>... Proven>
-        requires (std::is_same_v<T, std::string_view> && detail::is_string<From> && proves<From, Proven...>)
+        requires (detail::is_string<From> && std::is_same_v<T, typename detail::view_of<From>::type> && proves<From, Proven...>)
     constexpr Validated(const Validated<From, Proven...>& other VETTED_LIFETIMEBOUND) : value_(other.get()) {}
 
     // Narrowing: the other type lacks some of our rules, or it is a secret and
@@ -1305,10 +1322,11 @@ public:
     constexpr operator T() const requires std::is_scalar_v<T> { return value_; }
     constexpr operator const T&() const VETTED_LIFETIMEBOUND requires (!std::is_scalar_v<T>) { return value_; }
 
-    // For a function that takes a std::string_view. The conversion above does
-    // not reach it: C++ applies one user-defined conversion, not two.
-    constexpr operator std::string_view() const VETTED_LIFETIMEBOUND
-        requires (detail::text<T> && !std::is_same_v<T, std::string_view>)
+    // For a function that takes a std::string_view, or a std::wstring_view if T is a
+    // std::wstring. The conversion above does not reach it: C++ applies one user-defined
+    // conversion, not two.
+    constexpr operator typename detail::view_of<T>::type() const VETTED_LIFETIMEBOUND
+        requires detail::has_view<T>
     {
         return value_;
     }
@@ -1472,7 +1490,7 @@ namespace detail {
 
 template <typename V>
 constexpr bool joins = false;
-template <text T, RuleFor<T>... Rules>
+template <any_text T, RuleFor<T>... Rules>
 constexpr bool joins<Validated<T, Rules...>> = !has_secret<Validated<T, Rules...>>;
 
 }  // namespace detail
