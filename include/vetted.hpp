@@ -388,6 +388,10 @@ public:
     }
 };
 
+// So the `using` line can test a rule of a program that calls a text rule: Satisfies<Hostname::passes, "a host">.
+template <>
+inline constexpr bool known<utf8_text> = true;
+
 // Calls f with the text of v, as a std::string_view. A function that returned the view would
 // be wrong: v can convert to an object that owns the text, and that lives only until f returns.
 template <typename V>

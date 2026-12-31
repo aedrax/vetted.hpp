@@ -1199,6 +1199,11 @@ struct TextPacket {
 };
 static_assert(TextPacket::passes({"abc", 2}) && !TextPacket::passes({"abc", 1}));
 
+// A text rule in a Satisfies stops at the `using` line, as the rule itself does.
+using IsHost = Satisfies<Hostname::passes, "a host">;
+static_assert(RuleFor<IsHost, std::string> && RuleFor<IsHost, const char*> && RuleFor<IsHost, std::u8string> && RuleFor<IsHost, Changing>);
+static_assert(!RuleFor<IsHost, int> && !RuleFor<IsHost, char> && !RuleFor<IsHost, std::wstring> && !RuleFor<IsHost, std::vector<int>>);
+
 // Each rule gives the same answer for the same bytes.
 template <typename... Rules>
 void test_same_answer() {
