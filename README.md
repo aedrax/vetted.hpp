@@ -310,7 +310,8 @@ vectors, arrays, spans.
 | `Sorted` | ascending, equal neighbors allowed. The message has the first element out of place. For floating-point numbers, put `Each<Finite>` before it and before `Unique`: NaN has no order and equals nothing. |
 | `Unique` | no two elements equal. The message has the first element that comes again. Compares every pair, so put a size limit before it: `SizeAtMost<1000>, Unique`. A sorted list of numbers or text takes one pass. Not for a stream, because this reads the list more than once. |
 
-For text, any `T` that converts to `std::string_view`. The named shapes check
+For text, any `T` that converts to `std::string_view`, and a `std::u8string` or a
+`std::u8string_view`. The named shapes check
 the form of the text, at compile time when it is a constant. They do not
 resolve names and do not cover every corner of the RFCs. The header states
 exactly what each rule accepts.
@@ -587,7 +588,7 @@ run the rules. A `constexpr` version runs them at build time.
 
 Yes. `Validated<T>` accepts any `T`. The container rules cover anything with
 a `size()` that you can iterate. The text rules cover anything that converts
-to `std::string_view`. For a struct, write a rule that reads the whole
+to `std::string_view`, and `std::u8string`. For a struct, write a rule that reads the whole
 struct. For a pointer, put `NotNull` first. The example has one of each.
 
 With `NotNull` in the list, also as `Named<NotNull, "an account">`, `->` and `*` reach

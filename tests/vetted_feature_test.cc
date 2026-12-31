@@ -1138,6 +1138,76 @@ void test_parse_every() {
 #endif
 }
 
+// ---------------------------------------------------------------------------
+// 19. The text rules take a std::u8string
+// ---------------------------------------------------------------------------
+
+#if defined(__cpp_char8_t)
+inline std::string    accent = "\u00e9";
+inline std::u8string  accent8 = u8"\u00e9";
+inline constexpr char8_t site8[] = u8"https://";
+inline std::set<std::u8string> cities8{u8"Oslo", u8"Z\u00fcrich"};
+
+// At compile time too. A rule can have a u8 literal.
+static_assert(CharactersIs<2>::passes(u8"\u65e5\u672c") && !CharactersIs<6>::passes(u8"\u65e5\u672c") && CharactersIs<0>::passes(u8""));
+static_assert(Hostname::passes(u8"example.org") && !Hostname::passes(u8"-x") && Uuid::passes(std::u8string_view(u8"123e4567-e89b-12d3-a456-426614174000")));
+static_assert(OnlyChars<u8"a\u00e9">::passes("\u00e9a") && OnlyChars<"a\u00e9">::passes(u8"\u00e9a") && !OnlyChars<u8"a\u00e9">::passes(u8"\u00e8"));
+static_assert(StartsWithVar<site8>::passes("https://a") && !StartsWithVar<site8>::passes(u8"http://a"));
+static_assert(InText<u8"\u00e9", "e">::passes("\u00e9") && Not<Contains<u8"\u00e9">>::passes(u8"e") && AllOf<NotBlank, Utf8>::passes(u8" x"));
+constexpr Validated<std::u8string_view, Utf8, CharactersAtMost<2>> tokyo8{u8"\u6771\u4eac"};
+static_assert(tokyo8.size() == 6 && !decltype(tokyo8)::try_from(u8"\u6771\u4eac\u6771"));
+static_assert(RuleFor<StartsWith<"a">, std::u8string> && RuleFor<StartsWith<"a">, const char8_t*> && RuleFor<Utf8, const char8_t*>);
+static_assert(!RuleFor<StartsWith<"a">, std::u16string> && !RuleFor<StartsWith<"a">, std::vector<char8_t>> && !RuleFor<StartsWith<"a">, char8_t>);
+
+// Says that it converts to anything, as a JSON value does. It is not text.
+struct Anything {
+    template <typename T>
+        requires (!std::is_same_v<T, std::string_view>)
+    operator T() const { return T::from_anything(); }
+};
+constexpr bool is_nothing(const Anything&) { return false; }
+
+// `passes` takes everything that a std::string_view takes.
+struct Changing { operator std::string_view() { return "abc"; } };   // not const
+static_assert(RuleFor<StartsWith<"ab">, Changing> && RuleFor<StartsWith<"ab">, char*> && !RuleFor<StartsWith<"ab">, std::wstring>);
+
+// Each rule gives the same answer for the same bytes.
+template <typename... Rules>
+void test_same_answer() {
+    for (const std::string text : {"", " ", "a", "abc", "a\u00e9", "\u00e9\u00e9\u00e9", "\xC3", "\xFF\xFEz", "a\nb", "12", "-5", "ff", "https://a.b/c", "a.example.org", "10.0.0.1", "::1",
+                                   "ann@example.org", "00:1A:2b:3C:4d:5E", "123e4567-e89b-12d3-a456-426614174000"}) {
+        const std::u8string text8(text.begin(), text.end());
+        CHECK(((Rules::passes(text) == Rules::passes(text8)) && ...) && ((Rules::passes(text) == Rules::passes(std::u8string_view(text8))) && ...));
+        CHECK(((Rules::passes(text) == Rules::passes(text8.c_str())) && ...));
+        CHECK(((Validated<std::string, Rules>::violation(text) == Validated<std::u8string, Rules>::violation(text8)) && ...));
+        CHECK(((Validated<std::string, Rules>::try_from(text).has_value() == Validated<std::u8string, Rules>::try_from(text8).has_value()) && ...));
+    }
+}
+
+void test_u8string() {
+    test_same_answer<Printable, NotBlank, CharactersIs<3>, CharactersAtLeast<2>, CharactersAtMost<2>, CharactersBetween<1, 3>, StartsWith<"a">, EndsWith<"c">, Contains<"b">,
+                     OnlyChars<"abc">, OnlyChars<"a\u00e9">, InText<"abc", "12">, NotInText<"abc">, ReadsAs<int>, ReadsAs<unsigned, 16>, Utf8>();
+    test_same_answer<Hostname, Ipv4Address, Ipv6Address, IpAddress, EmailAddress, Url, MacAddress, Uuid, CharactersIsVar<two>, CharactersAtLeastVar<two>, CharactersAtMostVar<two>,
+                     StartsWithVar<accent>, EndsWithVar<accent>, ContainsVar<accent>, OnlyCharsVar<accent>, StartsWithVar<accent8>, EndsWithVar<accent8>, ContainsVar<accent8>, OnlyCharsVar<accent8>>();
+    CHECK(OnlyCharsVar<accent8>::requirement() == "only characters from \"\u00e9\"" && StartsWith<u8"\u00e9">::requirement() == "starting with \"\u00e9\"");
+    Changing changing;
+    char letters[] = "abc";
+    const std::function<bool(std::string_view)> rule = StartsWith<"ab">::passes;
+    CHECK(StartsWith<"ab">::passes(changing) && StartsWith<"ab">::passes(letters) && rule("abc") && !rule("bc"));
+    using City = Validated<std::u8string, Utf8, CharactersBetween<1, 6>>;
+    CHECK(City::try_from(u8"Z\u00fcrich") && City::violation(u8"Gen\u00e8ves") == "value \"Gen\u00e8ves\": expected >= 1 character and <= 6 characters");
+    CHECK(City::violation(u8"\x1B[2J....") == "value \"\\x1B[2J....\": expected >= 1 character and <= 6 characters");
+    CHECK(Validated<Anything, Satisfies<is_nothing, "something">>::violation(Anything{}) == "value: expected something");
+    CHECK(Validated<std::u8string, InVar<cities8>>::violation(u8"Rome") == "value \"Rome\": expected one of {\"Oslo\" \"Z\u00fcrich\"}");
+    CHECK(Validated<std::u8string, Secret, NonEmpty, CharactersAtMost<2>>::violation(u8"abc") == "value: expected <= 2 characters");
+    using Cities = Validated<std::vector<City>, Each<CharactersAtMost<4>>, Unique>;
+    CHECK(Cities::violation({City{u8"Oslo"}, City{u8"Bergen"}}) == "element 1: value \"Bergen\": expected <= 4 characters");
+    CHECK((Validated<const char8_t*, NotNull, CharactersAtLeast<3>>::try_from(u8"ann")));
+}
+#else
+void test_u8string() {}
+#endif
+
 }  // namespace
 
 int main() {
@@ -1167,6 +1237,7 @@ int main() {
     test_order();
     test_map();
     test_parse_every();
+    test_u8string();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

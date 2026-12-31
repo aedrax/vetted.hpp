@@ -24,6 +24,9 @@ the changes up to the next version.
 - A validated `std::wstring`, `std::u8string` or other string converts to its view, as a
   `std::string` does. If a function has an overload for `const std::wstring&` and one for
   `std::wstring_view`, the call is now ambiguous. Pass `title.get()`.
+- `passes` of a text rule takes a type of the header that every text converts to, and not a
+  `std::string_view`. So a `bool (*)(std::string_view)` cannot point to `Hostname::passes`. Use
+  a `std::function` or a lambda.
 - Clang 20 and later warn if you make a validated `std::string_view` or `std::span` from a
   temporary `std::string` or list and keep it: `auto title = Title::try_from(load());`. It
   refers to text that is gone. A type with a `std::string` owns its text.
@@ -44,6 +47,9 @@ the changes up to the next version.
 - A validated `std::wstring`, `std::u8string`, `std::u16string` or `std::u32string` works like
   a `std::string` in three more ways: `Title::try_from(view)` takes its view, a
   `std::wstring_view` parameter takes it with no copy, and it joins with `+`.
+- The text rules take a `std::u8string`, a `std::u8string_view` and a `const char8_t*`, and the
+  messages show the text. Before, only `Utf8` did. The text of a rule can be a `u8` literal:
+  `StartsWith<u8"é">`.
 - `InVar` and `NotInVar` take a `std::map` or a `std::unordered_map`, and compare with its keys.
 - The CMake option `VETTED_INSTALL`. Set it to `OFF` if an install of your project must
   not have `vetted.hpp` in it.

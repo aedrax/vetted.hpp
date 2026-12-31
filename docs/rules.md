@@ -259,6 +259,12 @@ auto reason = City::violation("");  // "value "": expected >= 1 character and <=
 - **A byte that is not part of well-formed UTF-8 counts as one character.** So bad text
   cannot get under a limit. Put `Utf8` first to reject it.
 
+The text rules read a `std::u8string` and a `std::u8string_view` in the same way, and the
+text of a rule can be a `u8` literal: `Validated<std::u8string, OnlyChars<u8"äöüß">>`. A message
+is a `std::string` with that text in UTF-8. `parse` does not take these types. No rule reads
+the characters of a `std::wstring` or a `std::u16string`: for those, use the size rules or
+`Satisfies`.
+
 For a buffer or a packet with a fixed size, use the size rules. `OnlyChars` compares
 characters too, so `OnlyChars<"äöüß">` works. With MSVC, add the flag `/utf-8`, so that the
 text in your code is UTF-8.
@@ -487,7 +493,7 @@ Quantity::for_each_violation(5000, [&](auto rule) { codes.push_back(code(rule));
 ## Error messages for other types
 
 The error message prints the value when it is a number, and quotes it when it
-is text (`std::string`, `std::string_view`). A `char` prints as a character, `'x'`,
+is text (`std::string`, `std::string_view`, `std::u8string`). A `char` prints as a character, `'x'`,
 a `bool` as `true` or `false`, and an `int8_t` or `uint8_t` as a number. An `enum class` prints as its
 number, because C++20 cannot read the name of an enumerator. A `std::chrono`
 duration prints with its unit: `value 6000ms: expected <= 5s`. A date prints if the

@@ -36,6 +36,7 @@
 #endif
 
 #include <array>
+#include <bit>
 #include <charconv>
 #include <compare>
 #include <concepts>
@@ -331,6 +332,62 @@ template <typename V>
 concept text = std::is_convertible_v<const V&, std::string_view> && !std::is_pointer_v<V> &&
                !std::is_null_pointer_v<V>;
 
+// Text of char8_t: a std::u8string, a std::u8string_view, a const char8_t*, and a Validated
+// with one of these. This looks at the type too, because some classes, such as a JSON value,
+// say that they convert to everything.
+#if defined(__cpp_char8_t)
+template <typename V>
+concept char8_text =
+    (requires { requires std::is_same_v<typename held<V>::type::value_type, char8_t>; } ||
+     std::is_same_v<std::remove_cv_t<std::remove_pointer_t<std::decay_t<typename held<V>::type>>>, char8_t>) &&
+    std::is_convertible_v<const V&, std::u8string_view>;
+#else
+template <typename V>
+concept char8_text = false;
+#endif
+
+// What a text rule reads: anything that converts to a std::string_view, or char8_text. A
+// program can read a char8_t through a pointer to a char, but not at compile time. So there,
+// and only there, this makes a copy. (A std::bit_cast, because with a static_cast MSVC 17.6
+// gives a char above 0x7F that is not equal to the same one in a literal.)
+class utf8_text : public std::string_view {
+    char* copy_ = nullptr;
+
+    static constexpr std::string_view view(std::string_view s) { return s; }
+
+public:
+    template <typename V>
+        requires std::is_convertible_v<V, std::string_view>
+    constexpr utf8_text(V&& v) : std::string_view(view(std::forward<V>(v))) {}
+
+#if defined(__cpp_char8_t)
+    template <typename V>
+        requires (char8_text<V> && !std::is_convertible_v<const V&, std::string_view>)
+    constexpr utf8_text(const V& v) {
+        const std::u8string_view s = v;
+        const char* bytes = nullptr;
+        if (std::is_constant_evaluated()) {
+            copy_ = new char[s.size() + 1];
+            for (std::size_t i = 0; i < s.size(); ++i) copy_[i] = std::bit_cast<char>(s[i]);
+            bytes = copy_;
+        } else {
+            bytes = reinterpret_cast<const char*>(s.data());
+        }
+        static_cast<std::string_view&>(*this) = std::string_view(bytes, s.size());
+    }
+#endif
+
+    utf8_text(const utf8_text&) = delete;
+    utf8_text& operator=(const utf8_text&) = delete;
+    constexpr ~utf8_text() {
+        if (std::is_constant_evaluated()) delete[] copy_;
+    }
+};
+
+// Text that a message shows. As for `text`, not a pointer.
+template <typename V>
+concept shown_text = text<V> || (char8_text<V> && !std::is_pointer_v<V>);
+
 // A std::chrono::duration. This finds it by its members, because <chrono> adds
 // much compile time to a header that does not use it.
 template <typename V>
@@ -428,8 +485,8 @@ std::string to_text(const V& v) {
         return "null";
     } else if constexpr (std::is_same_v<V, char>) {
         return quoted({&v, 1}, 1, '\'');
-    } else if constexpr (text<V>) {
-        return quoted(std::string_view(v));
+    } else if constexpr (shown_text<V>) {
+        return quoted(utf8_text(v));
     } else if constexpr (std::is_convertible_v<const V&, const char*>) {
         const char* const p = v;
         return p == nullptr ? "null" : to_text(std::string_view(p));
@@ -454,7 +511,7 @@ std::string to_text(const V& v) {
 }  // namespace detail
 
 // The error message prints the value when it is a number, an enum or a
-// duration, and quotes it when it is text (std::string, std::string_view).
+// duration, and quotes it when it is text (std::string, std::string_view, std::u8string).
 // Otherwise it says only "value" (structs, see Slice in examples/domain.hpp,
 // pointers, and a type with the rule Secret). For a type of your own, write a
 // function describe_value in its namespace. The messages use that one.
@@ -464,8 +521,8 @@ std::string describe_value(const T& v) {
         return "value";
     } else if constexpr (detail::is_validated<T>) {
         return describe_value(v.get());
-    } else if constexpr (detail::text<T>) {
-        return "value " + detail::quoted(std::string_view(v), detail::shown_bytes);
+    } else if constexpr (detail::shown_text<T>) {
+        return "value " + detail::quoted(detail::utf8_text(v), detail::shown_bytes);
     } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::duration<T> || detail::date<T> ||
                          detail::formatted_float<T>) {
         return "value " + detail::to_text(v);
@@ -1548,6 +1605,11 @@ struct fixed_string {
     constexpr fixed_string(const char (&s)[N]) {
         for (std::size_t i = 0; i < N; ++i) data[i] = s[i];
     }
+#if defined(__cpp_char8_t)
+    constexpr fixed_string(const char8_t (&s)[N]) {
+        for (std::size_t i = 0; i < N; ++i) data[i] = std::bit_cast<char>(s[i]);
+    }
+#endif
     constexpr std::string_view view() const { return {data, N - 1}; }  // without the NUL
 };
 
@@ -1701,7 +1763,7 @@ concept has_bytes = requires(const C& c) {
     requires sizeof(*std::begin(c)) == 1 && !std::is_same_v<std::remove_cvref_t<decltype(*std::begin(c))>, bool>;
 };
 template <typename C>
-concept text_or_bytes = unknown<C> || has_bytes<C> || std::is_convertible_v<const C&, std::string_view>;
+concept text_or_bytes = unknown<C> || has_bytes<C> || std::is_convertible_v<const C&, std::string_view> || char8_text<C>;
 template <typename V>
 concept bare_number = number<bare_type<V>>;
 template <typename V>
@@ -2321,7 +2383,7 @@ struct Unique {
 // ---------------------------------------------------------------------------
 //
 // For any T that converts to std::string_view: std::string, std::string_view,
-// or a `const char*` (put NotNull first for that one).
+// or a `const char*` (put NotNull first for that one). And for the same three of char8_t.
 //
 // Hostname, Ipv4Address, Ipv6Address, EmailAddress, Url, MacAddress and Uuid
 // check the SHAPE of the text, at compile time when the value is a constant.
@@ -2599,7 +2661,7 @@ std::string characters(const auto& count) {
 // Every character is 0x20..0x7E: no control characters, tabs or newlines,
 // and nothing outside ASCII. Text that is safe to log or show on a display.
 struct Printable {
-    static constexpr bool passes(std::string_view s) {
+    static constexpr bool passes(const detail::utf8_text& s) {
         for (char c : s) {
             if (c < 0x20 || c > 0x7E) return false;
         }
@@ -2612,7 +2674,7 @@ struct Printable {
 // text fails, and so does "   ". It knows only the spaces of ASCII: a no-break
 // space (U+00A0) counts as a character.
 struct NotBlank {
-    static constexpr bool passes(std::string_view s) {
+    static constexpr bool passes(const detail::utf8_text& s) {
         return s.find_first_not_of(" \t\n\v\f\r") != std::string_view::npos;
     }
     static std::string requirement() { return "not blank"; }
@@ -2626,21 +2688,21 @@ struct NotBlank {
 template <std::size_t N>
 struct CharactersIs {
     static constexpr std::size_t count = N;
-    static constexpr bool passes(std::string_view s) { return detail::count_characters(s) == N; }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::count_characters(s) == N; }
     static std::string requirement() { return detail::characters(N); }
 };
 
 template <std::size_t N>
 struct CharactersAtLeast {
     static constexpr std::size_t min = N;
-    static constexpr bool passes(std::string_view s) { return detail::count_characters(s) >= N; }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::count_characters(s) >= N; }
     static std::string requirement() { return ">= " + detail::characters(N); }
 };
 
 template <std::size_t N>
 struct CharactersAtMost {
     static constexpr std::size_t max = N;
-    static constexpr bool passes(std::string_view s) { return detail::count_characters(s) <= N; }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::count_characters(s) <= N; }
     static std::string requirement() { return "<= " + detail::characters(N); }
 };
 
@@ -2655,21 +2717,21 @@ using CharactersBetween = AllOf<CharactersAtLeast<Lo>, CharactersAtMost<Hi>>;
 template <fixed_string Prefix>
 struct StartsWith {
     static constexpr std::string_view prefix = Prefix.view();
-    static constexpr bool passes(std::string_view s) { return s.starts_with(Prefix.view()); }
+    static constexpr bool passes(const detail::utf8_text& s) { return s.starts_with(Prefix.view()); }
     static std::string requirement() { return "starting with " + detail::quoted(Prefix.view()); }
 };
 
 template <fixed_string Suffix>
 struct EndsWith {
     static constexpr std::string_view suffix = Suffix.view();
-    static constexpr bool passes(std::string_view s) { return s.ends_with(Suffix.view()); }
+    static constexpr bool passes(const detail::utf8_text& s) { return s.ends_with(Suffix.view()); }
     static std::string requirement() { return "ending with " + detail::quoted(Suffix.view()); }
 };
 
 template <fixed_string Part>
 struct Contains {
     static constexpr std::string_view part = Part.view();
-    static constexpr bool passes(std::string_view s) {
+    static constexpr bool passes(const detail::utf8_text& s) {
         return s.find(Part.view()) != std::string_view::npos;
     }
     static std::string requirement() { return "containing " + detail::quoted(Part.view()); }
@@ -2681,7 +2743,7 @@ struct Contains {
 template <fixed_string Allowed>
 struct OnlyChars {
     static constexpr std::string_view chars = Allowed.view();
-    static constexpr bool passes(std::string_view s) { return detail::only_characters(s, Allowed.view()); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::only_characters(s, Allowed.view()); }
     static std::string requirement() { return "only characters from " + detail::quoted(Allowed.view()); }
 };
 
@@ -2692,7 +2754,7 @@ template <fixed_string... Allowed>
 struct InText {
     static_assert(sizeof...(Allowed) != 0, "InText<> passes nothing");
     static constexpr std::array<std::string_view, sizeof...(Allowed)> values{Allowed.view()...};
-    static constexpr bool passes(std::string_view s) { return ((s == Allowed.view()) || ...); }
+    static constexpr bool passes(const detail::utf8_text& s) { return ((s == Allowed.view()) || ...); }
     static std::string requirement() {
         std::string s = "one of {";
         ((s += detail::quoted(Allowed.view()) + " "), ...);
@@ -2710,7 +2772,7 @@ template <typename T, int Base>
     requires detail::parsable<T, Base>
 struct ReadsAs {
     static constexpr int base = Base;
-    static constexpr bool passes(std::string_view s) {
+    static constexpr bool passes(const detail::utf8_text& s) {
         T number{};
         return detail::read_number<Base>(s, number) == std::errc{};
     }
@@ -2725,39 +2787,39 @@ struct ReadsAs {
 };
 
 struct Hostname {
-    static constexpr bool passes(std::string_view s) { return detail::is_hostname(s); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::is_hostname(s); }
     static std::string requirement() { return "a hostname"; }
 };
 
 struct Ipv4Address {
-    static constexpr bool passes(std::string_view s) { return detail::is_ipv4(s); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::is_ipv4(s); }
     static std::string requirement() { return "an IPv4 address"; }
 };
 
 struct Ipv6Address {
-    static constexpr bool passes(std::string_view s) { return detail::is_ipv6(s); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::is_ipv6(s); }
     static std::string requirement() { return "an IPv6 address"; }
 };
 
 using IpAddress = AnyOf<Ipv4Address, Ipv6Address>;
 
 struct EmailAddress {
-    static constexpr bool passes(std::string_view s) { return detail::is_email(s); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::is_email(s); }
     static std::string requirement() { return "an email address"; }
 };
 
 struct Url {
-    static constexpr bool passes(std::string_view s) { return detail::is_url(s); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::is_url(s); }
     static std::string requirement() { return "a URL"; }
 };
 
 struct MacAddress {
-    static constexpr bool passes(std::string_view s) { return detail::is_mac(s); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::is_mac(s); }
     static std::string requirement() { return "a MAC address"; }
 };
 
 struct Uuid {
-    static constexpr bool passes(std::string_view s) { return detail::is_uuid(s); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::is_uuid(s); }
     static std::string requirement() { return "a UUID"; }
 };
 
@@ -2769,7 +2831,7 @@ struct Utf8 {
         if constexpr (detail::has_bytes<decltype(bytes)>) {
             return detail::is_utf8(std::begin(bytes), std::end(bytes));
         } else {
-            const std::string_view s = bytes;   // a const char*. An error for a list of int.
+            const detail::utf8_text s = bytes;   // a const char*. An error for a list of int.
             return detail::is_utf8(s.begin(), s.end());
         }
     }
@@ -3004,52 +3066,57 @@ using SizeBetweenVar = AllOf<SizeAtLeastVar<Lo>, SizeAtMostVar<Hi>>;
 
 namespace detail {
 
-// The text of a variable in a message.
+// The text of a variable, and the same in a message.
+template <typename V>
+constexpr auto text_of(const V& v) {
+    if constexpr (char8_text<V>) return utf8_text(v);
+    else return std::string_view(v);
+}
 template <typename V>
 std::string quoted_variable(const V& v) {
     if constexpr (has_secret<V>) return "(secret)";
-    else return quoted(std::string_view(v));
+    else return quoted(text_of(v));
 }
 
 }  // namespace detail
 
 // Text. The variable is anything that converts to std::string_view, for
-// example a std::string.
+// example a std::string, or a std::u8string.
 template <auto& Prefix>
 struct StartsWithVar {
-    static constexpr bool passes(std::string_view s) { return s.starts_with(std::string_view(Prefix)); }
+    static constexpr bool passes(const detail::utf8_text& s) { return s.starts_with(detail::text_of(Prefix)); }
     static std::string requirement() { return "starting with " + detail::quoted_variable(Prefix); }
 };
 
 template <auto& Suffix>
 struct EndsWithVar {
-    static constexpr bool passes(std::string_view s) { return s.ends_with(std::string_view(Suffix)); }
+    static constexpr bool passes(const detail::utf8_text& s) { return s.ends_with(detail::text_of(Suffix)); }
     static std::string requirement() { return "ending with " + detail::quoted_variable(Suffix); }
 };
 
 template <auto& Part>
 struct ContainsVar {
-    static constexpr bool passes(std::string_view s) {
-        return s.find(std::string_view(Part)) != std::string_view::npos;
+    static constexpr bool passes(const detail::utf8_text& s) {
+        return s.find(detail::text_of(Part)) != std::string_view::npos;
     }
     static std::string requirement() { return "containing " + detail::quoted_variable(Part); }
 };
 
 template <auto& N>
 struct CharactersIsVar {
-    static constexpr bool passes(std::string_view s) { return detail::equal(detail::count_characters(s), detail::current(N)); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::equal(detail::count_characters(s), detail::current(N)); }
     static std::string requirement() { return detail::characters(detail::current(N)); }
 };
 
 template <auto& N>
 struct CharactersAtLeastVar {
-    static constexpr bool passes(std::string_view s) { return detail::at_least(detail::count_characters(s), detail::current(N)); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::at_least(detail::count_characters(s), detail::current(N)); }
     static std::string requirement() { return ">= " + detail::characters(detail::current(N)); }
 };
 
 template <auto& N>
 struct CharactersAtMostVar {
-    static constexpr bool passes(std::string_view s) { return detail::at_most(detail::count_characters(s), detail::current(N)); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::at_most(detail::count_characters(s), detail::current(N)); }
     static std::string requirement() { return "<= " + detail::characters(detail::current(N)); }
 };
 
@@ -3058,7 +3125,7 @@ using CharactersBetweenVar = AllOf<CharactersAtLeastVar<Lo>, CharactersAtMostVar
 
 template <auto& Allowed>
 struct OnlyCharsVar {
-    static constexpr bool passes(std::string_view s) { return detail::only_characters(s, std::string_view(Allowed)); }
+    static constexpr bool passes(const detail::utf8_text& s) { return detail::only_characters(s, detail::text_of(Allowed)); }
     static std::string requirement() { return "only characters from " + detail::quoted_variable(Allowed); }
 };
 
