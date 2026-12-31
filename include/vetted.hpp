@@ -17,7 +17,7 @@
 //        rules from other rules  AllOf<...>, AnyOf<...>, Not<...>, Named<R, "text">, Between<Lo, Hi>, ...
 //        rules that always pass  Secret (hides the value in messages), Tag<"name"> (a type of its own)
 //        rules about containers  NonEmpty, SizeAtMost<N>, Each<R>, Sorted, Unique, ...
-//        rules about text        StartsWith<"...">, NotBlank, Hostname, IpAddress, Url, Uuid, ...
+//        rules about text        StartsWith<"...">, CharactersAtMost<N>, Hostname, IpAddress, Url, Uuid, ...
 //        rules against a variable AtMostVar<max>, InVar<allowed>, SizeAtMostVar<n>, ...
 //        one-off rules           Satisfies<function, "text">, Satisfies<&Order::is_paid, "text">
 //   3. Combining types          Both<A, B>, Common<A, B>, Either<A, B>
@@ -1887,7 +1887,8 @@ std::string part(bool parentheses = joiner<Rule> != joined_by::nothing) {
 // Passes only if every listed rule passes. Template parameters are rule types.
 template <typename... Rules>
 struct AllOf {
-    static_assert(detail::in_order<Rules...>, "no size passes: the first limit of SizeBetween is more than the second");
+    static_assert(detail::in_order<Rules...>,
+                  "no size passes: the first limit of SizeBetween or CharactersBetween is more than the second");
     static constexpr bool passes(const detail::fits<Rules...> auto& v) {
         static_assert(detail::gets_whole<decltype(v), Rules...>, "The parameter of Rule::passes is too small for the value");
         return (Rules::passes(v) && ...);
@@ -2409,6 +2410,18 @@ constexpr bool only_characters(std::string_view s, std::string_view allowed) {
     return true;
 }
 
+constexpr std::size_t count_characters(std::string_view s) {
+    std::size_t count = 0;
+    for (; !s.empty(); ++count) s.remove_prefix(character_size(s));
+    return count;
+}
+
+// "1 character" or "5 characters", for the error messages.
+std::string characters(const auto& count) {
+    const std::string number = to_text(count);
+    return number + (number == "1" ? " character" : " characters");
+}
+
 }  // namespace detail
 
 // Every character is 0x20..0x7E: no control characters, tabs or newlines,
@@ -2432,6 +2445,40 @@ struct NotBlank {
     }
     static std::string requirement() { return "not blank"; }
 };
+
+// The number of characters in UTF-8 text. The size rules count bytes: an "e" with an accent
+// is one character, and has a size of 2. A character is a Unicode code point, as for
+// maxLength in a JSON Schema and VARCHAR(40) in PostgreSQL. So an emoji made of parts is
+// more than one. A byte that is not well-formed UTF-8 counts as one: put Utf8 first if
+// that must fail.
+template <std::size_t N>
+struct CharactersIs {
+    static constexpr std::size_t count = N;
+    static constexpr bool passes(std::string_view s) { return detail::count_characters(s) == N; }
+    static std::string requirement() { return detail::characters(N); }
+};
+
+template <std::size_t N>
+struct CharactersAtLeast {
+    static constexpr std::size_t min = N;
+    static constexpr bool passes(std::string_view s) { return detail::count_characters(s) >= N; }
+    static std::string requirement() { return ">= " + detail::characters(N); }
+};
+
+template <std::size_t N>
+struct CharactersAtMost {
+    static constexpr std::size_t max = N;
+    static constexpr bool passes(std::string_view s) { return detail::count_characters(s) <= N; }
+    static std::string requirement() { return "<= " + detail::characters(N); }
+};
+
+namespace detail {
+template <std::size_t Lo, std::size_t Hi>
+constexpr bool in_order<CharactersAtLeast<Lo>, CharactersAtMost<Hi>> = Lo <= Hi;
+}  // namespace detail
+
+template <std::size_t Lo, std::size_t Hi>
+using CharactersBetween = AllOf<CharactersAtLeast<Lo>, CharactersAtMost<Hi>>;
 
 template <fixed_string Prefix>
 struct StartsWith {
@@ -2775,6 +2822,27 @@ struct ContainsVar {
     }
     static std::string requirement() { return "containing " + detail::quoted_variable(Part); }
 };
+
+template <auto& N>
+struct CharactersIsVar {
+    static constexpr bool passes(std::string_view s) { return detail::equal(detail::count_characters(s), detail::current(N)); }
+    static std::string requirement() { return detail::characters(detail::current(N)); }
+};
+
+template <auto& N>
+struct CharactersAtLeastVar {
+    static constexpr bool passes(std::string_view s) { return detail::at_least(detail::count_characters(s), detail::current(N)); }
+    static std::string requirement() { return ">= " + detail::characters(detail::current(N)); }
+};
+
+template <auto& N>
+struct CharactersAtMostVar {
+    static constexpr bool passes(std::string_view s) { return detail::at_most(detail::count_characters(s), detail::current(N)); }
+    static std::string requirement() { return "<= " + detail::characters(detail::current(N)); }
+};
+
+template <auto& Lo, auto& Hi>
+using CharactersBetweenVar = AllOf<CharactersAtLeastVar<Lo>, CharactersAtMostVar<Hi>>;
 
 template <auto& Allowed>
 struct OnlyCharsVar {

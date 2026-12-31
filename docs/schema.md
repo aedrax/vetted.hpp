@@ -103,9 +103,10 @@ Things to know before you extend it:
   `NotIn<0, 13>::values` holds the values that fail, so a walker that reads
   every `values` as an enum gives a wrong schema. `Floor` above shows the
   result: the bounds, and no enum.
-- **It handles a numeric `T` only.** For a container or text, `min` and `max`
-  come from `SizeAtLeast` and `SizeAtMost`. They are `minLength` and
-  `maxLength` for a string, or `minItems` and `maxItems` for an array.
+- **It handles a numeric `T` only.** For a container, `min` and `max` come from
+  `SizeAtLeast` and `SizeAtMost`. They are `minItems` and `maxItems`. For text, take
+  `minLength` and `maxLength` from `CharactersAtLeast` and `CharactersAtMost`. The size
+  rules count bytes there, and a JSON Schema counts characters.
 - **It keeps the last bound.** `Quantity::With<AtMost<5>>` has `AtMost<1000>` and then
   `AtMost<5>`, so the maximum is 5. If your types can have two maximums in another
   order, as with `Both`, compare them.

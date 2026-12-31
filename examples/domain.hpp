@@ -85,7 +85,7 @@ using ListenPort   = Validated<uint16_t, PortNumber>;
 using DisplayName  = Validated<std::string_view, NonEmpty, SizeAtMost<32>, Printable>;
 using DeviceMac    = Validated<std::string_view, MacAddress>;
 using SessionId    = Validated<std::string_view, Uuid>;
-using Comment      = Validated<std::string, Utf8, SizeAtMost<140>>;
+using Comment      = Validated<std::string, Utf8, CharactersAtMost<140>>;      // 140 characters, not bytes
 using CountryCode  = Validated<std::string_view, SizeIs<2>, OnlyChars<"ABCDEFGHIJKLMNOPQRSTUVWXYZ">>;
 using Username     = Validated<std::string_view, SizeBetween<3, 16>,
                                                  OnlyChars<"abcdefghijklmnopqrstuvwxyz0123456789_">>;
@@ -115,6 +115,7 @@ inline std::vector<int>     closed_floors{0, 13};
 inline std::size_t sku_length          = 8;
 inline std::size_t min_password_length = 8;
 inline std::size_t max_review_length   = 140;
+inline std::size_t max_city_length     = 20;
 inline std::size_t min_tags            = 1;
 inline std::size_t max_tags            = 5;
 inline std::string sku_prefix          = "SKU-";
@@ -138,6 +139,7 @@ using OpenFloor       = Validated<int, Between<-2, 50>, NotInVar<closed_floors>>
 using Sku             = Validated<std::string_view, SizeIsVar<sku_length>, StartsWithVar<sku_prefix>>;
 using Password        = Validated<std::string_view, Secret, SizeAtLeastVar<min_password_length>>;  // not in messages
 using ReviewText      = Validated<std::string, Utf8, SizeAtMostVar<max_review_length>>;
+using CityName        = Validated<std::string, Utf8, CharactersAtMostVar<max_city_length>>;
 using TagList         = Validated<std::vector<std::string>, SizeBetweenVar<min_tags, max_tags>>;
 using ReportFile      = Validated<std::string_view, EndsWithVar<report_suffix>>;
 using PromoCode       = Validated<std::string_view, ContainsVar<promo_tag>>;

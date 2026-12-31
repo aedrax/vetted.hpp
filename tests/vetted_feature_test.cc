@@ -819,6 +819,40 @@ void test_member() {
     CHECK(Briefs::try_from({Brief{paper}}) && !Briefs::try_from({Brief{blank}}));
 }
 
+// ---------------------------------------------------------------------------
+// 15. The number of characters in a text
+// ---------------------------------------------------------------------------
+
+inline constexpr int two = 2;
+inline std::atomic<std::size_t> longest{4};
+
+static_assert(SizeIs<6>::passes(std::string_view("\u65e5\u672c")) && CharactersIs<2>::passes("\u65e5\u672c") && !CharactersIs<6>::passes("\u65e5\u672c"));
+static_assert(CharactersIs<0>::passes("") && CharactersAtLeast<0>::passes("") && !CharactersAtLeast<1>::passes(""));
+static_assert(CharactersIs<4>::passes("a\u00e9\u20ac\U0001F600"));   // 1, 2, 3 and 4 bytes
+static_assert(CharactersAtMost<2>::passes("\u00e9\u00e9") && !CharactersAtMost<2>::passes("abc"));
+static_assert(CharactersBetween<2, 3>::passes("\u00e9\u00e9") && !CharactersBetween<2, 3>::passes("\u00e9") && !CharactersBetween<2, 3>::passes("abcd"));
+// Each byte that is not well-formed counts, so such text cannot get under a limit.
+static_assert(CharactersIs<4>::passes("\x80\x80\x80\x80") && CharactersIs<2>::passes("\xC3" "a") && CharactersIs<1>::passes("\xC3"));
+static_assert(CharactersIs<2>::passes("\xE2\x82") && CharactersIs<3>::passes("\xED\xA0\x80") && CharactersIs<4>::passes("\xFF\xFE\xF8\xC0"));
+static_assert(CharactersIsVar<two>::passes("\u00e9\u00e9") && !CharactersIsVar<two>::passes("\u00e9"));
+static_assert(CharactersAtLeastVar<two>::passes("\u00e9\u00e9") && !CharactersAtLeastVar<two>::passes("\u00e9"));
+static_assert(CharactersAtMostVar<two>::passes("\u00e9\u00e9") && !CharactersAtMostVar<two>::passes("abc"));
+static_assert(CharactersIs<5>::count == 5 && CharactersAtLeast<5>::min == 5 && CharactersAtMost<5>::max == 5);
+static_assert(!RuleFor<CharactersAtMost<5>, std::vector<int>> && !RuleFor<CharactersAtMost<5>, int>);
+
+void test_characters() {
+    using City = Validated<std::string, CharactersBetween<1, 6>>;
+    CHECK(City::try_from("Z\u00fcrich") && City::try_from("\u6771\u4eac") && !City::try_from("") && !City::try_from("Gen\u00e8ves"));
+    CHECK(City::violation("") == "value \"\": expected >= 1 character and <= 6 characters");
+    CHECK(Validated<std::string, CharactersIs<2>>::violation("abc") == "value \"abc\": expected 2 characters");
+    using Tweet = Validated<std::string_view, CharactersAtMostVar<longest>>;
+    CHECK(Tweet::try_from("\u6771\u4eac\u6771\u4eac") && Tweet::violation("abcde") == "value \"abcde\": expected <= 4 characters");
+    longest = 1;
+    CHECK(Tweet::violation("abcde") == "value \"abcde\": expected <= 1 character" && Tweet::try_from("\u6771"));
+    CHECK((CharactersBetweenVar<two, longest>::requirement() == ">= 2 characters and <= 1 character"));
+    CHECK(Validated<const char*, NotNull, CharactersAtLeast<3>>::try_from("ann"));
+}
+
 }  // namespace
 
 int main() {
@@ -843,6 +877,7 @@ int main() {
     test_function();
     test_related();
     test_member();
+    test_characters();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

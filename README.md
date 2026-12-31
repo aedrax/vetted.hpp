@@ -277,7 +277,7 @@ vectors, arrays, spans.
 | Rule | Passes when |
 |---|---|
 | `NonEmpty` | `size() != 0` |
-| `SizeIs<N>`, `SizeAtLeast<N>`, `SizeAtMost<N>` | `size()` compared with `N` |
+| `SizeIs<N>`, `SizeAtLeast<N>`, `SizeAtMost<N>` | `size()` compared with `N`. For text, that is the number of bytes. |
 | `SizeBetween<Lo, Hi>` | both bounds inclusive |
 | `Each<R>` | every element passes `R`, for example `Each<Between<0, 100>>`. The message has the index of the element that fails, from 0. |
 | `Sorted` | ascending, equal neighbors allowed. For floating-point numbers, put `Each<Finite>` before it and before `Unique`: NaN has no order and equals nothing. |
@@ -291,6 +291,7 @@ exactly what each rule accepts.
 | Rule | Passes when |
 |---|---|
 | `StartsWith<"...">`, `EndsWith<"...">`, `Contains<"...">` | the text has that prefix, suffix or part |
+| `CharactersIs<N>`, `CharactersAtLeast<N>`, `CharactersAtMost<N>`, `CharactersBetween<Lo, Hi>` | the number of characters in UTF-8 text compared with `N`. `"日本"` has 2 characters and a `size()` of 6. See [docs/rules.md](docs/rules.md#characters-and-bytes). |
 | `OnlyChars<"...">` | every character is in the set |
 | `InText<"a", "b">`, `NotInText<"a", "b">` | the text is one of the strings, or none of them |
 | `NotBlank` | at least one character is not an ASCII space, tab or newline. `NonEmpty` accepts `"   "`. |
@@ -321,6 +322,7 @@ a value is built, and never again.
 | `MultipleOfVar<v>`, `AlignedVar<v>` | `MultipleOf<N>`. If `v` is 0, only 0 passes. |
 | `FitsInBitsVar<v>`, `OnlyBitsVar<v>`, `HasBitsVar<v>` | `FitsInBits<N>`, `OnlyBits<Mask>`, `HasBits<Mask>` |
 | `SizeIsVar<v>`, `SizeAtLeastVar<v>`, `SizeAtMostVar<v>`, `SizeBetweenVar<lo, hi>` | the size rules |
+| `CharactersIsVar<v>`, `CharactersAtLeastVar<v>`, `CharactersAtMostVar<v>`, `CharactersBetweenVar<lo, hi>` | the rules for the number of characters |
 | `StartsWithVar<s>`, `EndsWithVar<s>`, `ContainsVar<s>`, `OnlyCharsVar<s>` | the text rules, where `s` converts to `std::string_view` |
 
 ```cpp

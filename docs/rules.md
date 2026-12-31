@@ -238,6 +238,31 @@ For a `Validated<const char*, ...>`, put `NotNull` first, so the text rules neve
 read through a null pointer. A `Validated<std::string, ...>` or a
 `Validated<std::string_view, ...>` checks this by itself.
 
+## Characters and bytes
+
+`size()` of a `std::string` is its number of bytes, and in UTF-8 many characters have more
+than one. So `SizeAtMost<5>` rejects `"日本"`, which has 6 bytes. To limit what a person
+types, count characters:
+
+```cpp
+using City = Validated<std::string, Utf8, CharactersBetween<1, 40>>;
+
+City::try_from("Zürich");         // 6 characters, 7 bytes
+auto reason = City::violation("");  // "value "": expected >= 1 character and <= 40 characters"
+```
+
+- **A character is a Unicode code point.** `maxLength` in a JSON Schema and `VARCHAR(40)`
+  in PostgreSQL and MySQL count these too. What a person sees as one character can have
+  more of them: a flag has 2, and an `é` can be an `e` and an accent.
+- **A code point has at most 4 bytes.** So a text that passes `CharactersAtMost<40>` has at
+  most 160.
+- **A byte that is not part of well-formed UTF-8 counts as one character.** So bad text
+  cannot get under a limit. Put `Utf8` first to reject it.
+
+For a buffer or a packet with a fixed size, use the size rules. `OnlyChars` compares
+characters too, so `OnlyChars<"äöüß">` works. With MSVC, add the flag `/utf-8`, so that the
+text in your code is UTF-8.
+
 ## A regular expression
 
 There is no rule for a pattern. Use `Satisfies` with a function:
@@ -364,6 +389,9 @@ parameter gives it as a `static constexpr` member:
 | `SizeIs<N>` | `size` (a `std::size_t`) |
 | `SizeAtLeast<N>` | `min` (a `std::size_t`) |
 | `SizeAtMost<N>` | `max` (a `std::size_t`) |
+| `CharactersIs<N>` | `count` (a `std::size_t`) |
+| `CharactersAtLeast<N>` | `min` (a `std::size_t`) |
+| `CharactersAtMost<N>` | `max` (a `std::size_t`) |
 | `StartsWith<"...">` | `prefix` (a `std::string_view`) |
 | `EndsWith<"...">` | `suffix` |
 | `Contains<"...">` | `part` |
@@ -375,8 +403,8 @@ parameter gives it as a `static constexpr` member:
 The value members have the type of the template argument:
 `AtMost<1000>::max` is an `int`, and `AtMost<2.5>::max` is a `double`. The
 names say what a value means, not which rule gave it. `min` is a lower bound
-for `AtLeast` and a lower size for `SizeAtLeast`, so read `min` as a size only
-for a rule on a container.
+for `AtLeast`, a lower size for `SizeAtLeast`, and a lower number of characters for
+`CharactersAtLeast`. So look at the rule and not only at the name of its member.
 
 A `Validated<T, Rules...>` gives `value_type` (`T`) and `rules`
 (`std::tuple<Rules...>`). See [schema.md](schema.md) for code that visits

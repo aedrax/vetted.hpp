@@ -21,6 +21,9 @@ next version.
 
 - `Satisfies` takes a member function or a data member of a class:
   `Satisfies<&Order::is_paid, "a paid order">`.
+- `CharactersIs`, `CharactersAtLeast`, `CharactersAtMost` and `CharactersBetween` count the
+  characters in UTF-8 text. The size rules count bytes. Each one has a `Var` form. See
+  [docs/rules.md](docs/rules.md#characters-and-bytes).
 
 ### Fixed
 

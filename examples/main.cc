@@ -380,6 +380,8 @@ int main() {
     show("Password{\"hunter2\"}",  [] { return Password{"hunter2"}; });
     show("ReviewText{\"Five stars\"}", [] { return ReviewText{"Five stars"}; });
     show("ReviewText{141 chars}",  [] { return ReviewText{std::string(141, 'x')}; });
+    show("CityName{\"Z\\xC3\\xBCrich\"}",       [] { return CityName{"Z\xC3\xBCrich"}; });
+    show("CityName{\"Krung Thep Maha Nakhon\"}", [] { return CityName{"Krung Thep Maha Nakhon"}; });
     show("TagList{\"sale\", \"new\"}", [] { return TagList{{"sale", "new"}}; });
     show("TagList{}",              [] { return TagList{{}}; });
     show("ReportFile{\"q3.pdf\"}", [] { return ReportFile{"q3.pdf"}; });
