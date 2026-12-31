@@ -25,6 +25,9 @@
 #if __has_include(<format>)
 #include <format>
 #endif
+#if __cplusplus > 202002L && __has_include(<stdfloat>)
+#include <stdfloat>
+#endif
 
 #include <vetted.hpp>
 
@@ -623,6 +626,15 @@ void test_limit_with_no_number() {
 static_assert(!NotBlank::passes("") && !NotBlank::passes(" ") && !NotBlank::passes(" \t\n\v\f\r"));
 static_assert(NotBlank::passes("a") && NotBlank::passes(" a ") && NotBlank::passes("\xC2\xA0") && NotBlank::passes("\b"));
 
+// The message also shows a number of the types in <stdfloat>.
+void test_extended_float() {
+#if defined(__cpp_lib_format) && defined(__STDCPP_FLOAT16_T__)
+    using Share = Validated<std::float16_t, Finite, Between<0, 1>>;
+    CHECK(Share::violation(2.5f16) == "value 2.5: expected >= 0 and <= 1" && Share::try_from(0.5f16));
+    CHECK((Validated<std::vector<std::float16_t>, Each<AtMost<0.5f16>>>::violation({1.5f16}) == "element 0: value 1.5: expected <= 0.5"));
+#endif
+}
+
 void test_not_blank() {
     CHECK(Validated<std::string, NotBlank>::violation("  ") == "value \"  \": expected not blank");
 }
@@ -730,6 +742,7 @@ int main() {
     test_time_limit();
     test_limit_with_no_number();
     test_not_blank();
+    test_extended_float();
     test_related();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;

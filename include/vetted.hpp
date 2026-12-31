@@ -339,13 +339,19 @@ std::string unit() {
     else return "[" + std::to_string(Num) + "/" + std::to_string(Den) + "]s";
 }
 
-// A std::chrono::time_point or a calendar type, such as a year_month_day, that
+// formatted_float: a floating-point number that std::format prints. It finds a
+// std::float16_t too, which std::to_string does not take.
+// date: a std::chrono::time_point or a calendar type, such as a year_month_day, that
 // std::format prints. This finds them by their members, as for a duration.
 #if defined(__cpp_lib_format)
+template <typename V>
+concept formatted_float = std::is_floating_point_v<V> && std::is_default_constructible_v<std::formatter<V, char>>;
 template <typename V>
 concept date = std::is_trivially_copyable_v<V> && std::is_default_constructible_v<std::formatter<V, char>> &&
                (requires(const V& v) { v.time_since_epoch(); } || requires(const V& v) { { v.ok() } -> std::same_as<bool>; });
 #else
+template <typename V>
+concept formatted_float = false;
 template <typename V>
 concept date = false;
 #endif
@@ -388,7 +394,7 @@ constexpr bool has_own_rules = is_validated<V> || has_secret<V>;
 template <typename V>
 std::string to_text(const V& v) {
 #if defined(__cpp_lib_format)
-    if constexpr (std::is_floating_point_v<V>) {
+    if constexpr (formatted_float<V>) {
         return std::format("{}", v);
     } else
 #endif
@@ -437,7 +443,8 @@ std::string describe_value(const T& v) {
         return describe_value(v.get());
     } else if constexpr (detail::text<T>) {
         return "value " + detail::quoted(std::string_view(v), detail::shown_bytes);
-    } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::duration<T> || detail::date<T>) {
+    } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::duration<T> || detail::date<T> ||
+                         detail::formatted_float<T>) {
         return "value " + detail::to_text(v);
     } else {
         return "value";
