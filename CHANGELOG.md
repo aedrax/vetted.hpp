@@ -22,15 +22,16 @@ the changes up to the next version.
 - `OnlyChars` and `OnlyCharsVar` with a character outside ASCII reject text that they
   accepted before, because they compare whole characters now. See "Fixed".
 - A validated `std::wstring`, `std::u8string` or other string converts to its view, as a
-  `std::string` does. If a function has an overload for `const std::wstring&` and one for
-  `std::wstring_view`, or for a validated `std::wstring_view`, the call is now ambiguous. Pass
-  `title.get()`.
+  `std::string` does. So two things are now errors, as they are for a `std::string`. A call is
+  ambiguous if one overload takes the string, or a validated one, and another one takes the view,
+  a validated view or a `std::optional` of a view: pass `title.get()`. And a string does not take
+  the value in braces: write `return title;` and not `return {title};`.
 - `passes` of a text rule takes a type of the header, and not a `std::string_view`. So a
   `bool (*)(std::string_view)` cannot point to `Hostname::passes`. Use a `std::function` or a
   lambda.
 - A text rule cannot read a class of your own that converts to every type, or one that converts
-  to a view that owns its text. The first is usually an error. For the second, the rule reads text that
-  is gone, and no compiler warns. Give the rule a `std::string`. A class with an
+  to a view that owns its text. The first is usually an error. For the second, the rule reads
+  text that is gone, and no compiler warns. Give the rule a `std::string`. A class with an
   `operator std::string_view` works as before.
 - Clang 20 and later warn if you make a validated `std::string_view` or `std::span` from a
   temporary `std::string` or list and keep it: `auto title = Title::try_from(load());`. It
@@ -52,8 +53,9 @@ the changes up to the next version.
 - A validated `std::wstring`, `std::u8string`, `std::u16string` or `std::u32string` works like
   a `std::string` in three more ways: `Title::try_from(view)` takes its view, a
   `std::wstring_view` parameter takes it with no copy, and it joins with `+`.
-- The text rules take a `std::u8string`, a `std::u8string_view` and a `const char8_t*`, and the
-  messages show the text. Before, only `Utf8` did. The text of a rule can be a `u8` literal:
+- The text rules take a `std::u8string`, a `std::u8string_view` and a `const char8_t*`. Before,
+  only `Utf8` took the first two. A message shows the text of a `std::u8string` and of a
+  `std::u8string_view`. The text of a rule can be a `u8` literal:
   `StartsWith<u8"é">`.
 - `InVar` and `NotInVar` take a `std::map` or a `std::unordered_map`, and compare with its keys.
 - The CMake option `VETTED_INSTALL`. Set it to `OFF` if an install of your project must
