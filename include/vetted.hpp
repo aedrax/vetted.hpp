@@ -31,6 +31,10 @@
 #define VETTED_VERSION_MINOR 7
 #define VETTED_VERSION_PATCH 0
 
+#if !defined(__cpp_concepts)
+#error "vetted.hpp needs C++20: add -std=c++20, or /std:c++20 for MSVC"
+#endif
+
 #include <array>
 #include <charconv>
 #include <compare>

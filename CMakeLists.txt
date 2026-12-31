@@ -140,6 +140,15 @@ if(VETTED_BUILD_TESTS)
             PASS_REGULAR_EXPRESSION "is more than the second" RESOURCE_LOCK build)
     endforeach()
 
+    # Without C++20, the first error must say so.
+    add_library(vetted_cxx17_error OBJECT EXCLUDE_FROM_ALL tests/vetted_reversed_limits_test.cc)
+    target_include_directories(vetted_cxx17_error PRIVATE include)
+    set_target_properties(vetted_cxx17_error PROPERTIES CXX_STANDARD 17)
+    add_test(NAME vetted_cxx17_error
+        COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target vetted_cxx17_error)
+    set_tests_properties(vetted_cxx17_error PROPERTIES
+        PASS_REGULAR_EXPRESSION "needs C..20" RESOURCE_LOCK build)
+
     # A list of double does not compile with a rule that takes an int. Neither does a
     # double with such a rule inside another one, if the rule comes later in the file.
     add_executable(vetted_cut_element_test tests/vetted_cut_element_test.cc)
