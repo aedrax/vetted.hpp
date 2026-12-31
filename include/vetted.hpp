@@ -2890,8 +2890,9 @@ concept map = requires(const C& c) {
 // other container. Also the element of a map, if a V compares with that.
 template <typename C, typename V = std::nullptr_t>
 constexpr const auto& listed(const auto& element) {
-    if constexpr (map<bare_type<C>> && !requires(const V& v) { v == element; }) return element.first;
-    else return element;
+    if constexpr (!map<bare_type<C>>) return element;
+    else if constexpr (requires(const V& v) { v == element; }) return element;
+    else return element.first;
 }
 template <typename C>
 using listed_type = decltype(detail::listed<C>(*std::begin(std::declval<C&>())));
