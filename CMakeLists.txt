@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 
 # The header, README.md and CHANGELOG.md give this version too. The test
 # check_version compares them.
-project(vetted VERSION 0.7.1 LANGUAGES CXX)
+project(vetted VERSION 0.8.0 LANGUAGES CXX)
 
 # ---------------------------------------------------------------------------
 # The library: one header, nothing to compile.
@@ -27,7 +27,7 @@ if(VETTED_INSTALL)
         FILE vettedConfig.cmake
         DESTINATION lib/cmake/vetted)
 
-    # The version file, so `find_package(vetted 0.7)` can check the version. A 0.x
+    # The version file, so `find_package(vetted 0.8)` can check the version. A 0.x
     # release can break the API in each minor version, so only the same minor matches.
     include(CMakePackageConfigHelpers)
     write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/vettedConfigVersion.cmake
