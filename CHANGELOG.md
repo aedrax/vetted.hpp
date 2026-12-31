@@ -3,9 +3,9 @@
 The versions follow `project()` in `CMakeLists.txt`. Before 1.0, a minor
 release can change the API.
 
-The versions before 0.5.0 have no git tag. For those, the date is the day
-`project()` changed to that version, and the list has the changes up to the
-next version.
+GitHub has no tag for the versions before 0.5.0, for 0.6.1 and for 0.6.2. For
+those, the date is the day `project()` changed to that version, and the list has
+the changes up to the next version.
 
 ## Unreleased
 
@@ -54,7 +54,7 @@ next version.
 
 ### Fixed
 
-- The header compiles with MSVC. 0.6.1 and 0.7.0 did not: MSVC gave the error C2888.
+- The header compiles with MSVC. 0.6.1, 0.6.2 and 0.7.0 did not: MSVC gave the error C2888.
   It gives no warning with `/W4` either, from Visual Studio 2022 17.6 on.
 - GCC 16 gives no warning (`-Wsfinae-incomplete`) for a rule that comes later in the file
   than a type with it inside another rule: `Not<IsPrime>`.
