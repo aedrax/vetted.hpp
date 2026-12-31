@@ -4,8 +4,8 @@ Safer, yes. You cannot pass a raw `int16_t` where a `Quantity` is expected,
 so a missing check is a compile error, not a bug that ships. The rule lives
 on one line, so a change from 1000 to 2000 updates every layer at once. A
 function that takes a `Quantity` states its assumptions in its signature,
-which makes it easier to review. The only way in is the `explicit`
-constructor, so every place a raw value becomes a trusted one is greppable.
+which makes it easier to review. Nothing converts a raw value to a `Quantity`
+by itself, so every place a raw value becomes a trusted one is greppable.
 
 Faster, a little, because there is less to do. This is the three-layer chain
 compiled both ways at `-O2` on arm64:
@@ -101,8 +101,12 @@ from outside, and the build tells you.
   replaces the value with one that already passed the rules. A move, though,
   can leave the old object with a value that does not pass. See
   [A moved-from value carries no proof](#a-moved-from-value-carries-no-proof).
-- The only way in is the `explicit` constructor, `try_from`, `check`, or
-  implicit widening from a more refined type. `violation` makes no value. Widening is safe because the source type
+- If the copy of an element throws, an assignment can stop halfway. A `std::vector`
+  then has some old elements and some new ones, and no rule ran on that mix. If your
+  program goes on after such an exception, assign to that value again, and do not read it.
+- The only way in is the `explicit` constructor, `try_from`, `check`, `parse`,
+  `parse_check`, or implicit widening from a more refined type. The functions with
+  `violation` in the name make no value. Widening is safe because the source type
   already ran every target rule. If someone adds an "unchecked" constructor
   for convenience, the whole thing turns back into a plain `int`.
 - The type says "this number is in range" and nothing else. It is not memory

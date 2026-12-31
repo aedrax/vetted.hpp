@@ -334,7 +334,7 @@ elements have the type `T`. It reads any other container from the start, so use 
 set for a list with thousands of values. The message shows the first 500 bytes of a
 long list, and then the number of values: `one of {1 2 3 ... (100000 values)}`.
 
-Four things to know:
+Things to know:
 
 - **The check runs once, when the value is built.** A value built before the
   variable changed is not re-checked. The type proves "passed the bound in
