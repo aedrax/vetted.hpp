@@ -224,6 +224,22 @@ std::bool_constant<goes_to<V, std::remove_cvref_t<P>>> takes(R (F::*)(P) const);
 template <typename Rule, typename V>
 concept cuts = requires { requires !decltype(detail::takes<V>(std::declval<decltype(&Rule::passes)>()))::value; };
 
+// The calls of a rule and of the function in a Satisfies. `keeps` allows a char for a function
+// that takes an unsigned char, and a float for one that takes a double, so there is no warning
+// here about these two. The value is const, so a rule cannot change it.
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wsign-conversion"
+#pragma GCC diagnostic ignored "-Wdouble-promotion"
+#endif
+template <typename Rule>
+constexpr bool passes(const auto& v) { return static_cast<bool>(Rule::passes(v)); }
+template <auto Predicate>
+constexpr bool holds(const auto& v) { return static_cast<bool>(Predicate(v)); }
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
 // What requirement() can return: a std::string, a const char* or a std::string_view.
 template <typename S>
 concept requirement_text = std::convertible_to<S, std::string> || std::convertible_to<S, std::string_view>;
@@ -935,7 +951,7 @@ class Validated {
     // Runs one rule. Returns true and sets `reason` if the rule fails.
     template <typename Rule, bool Hide>
     static constexpr bool fails(const auto& v, std::optional<std::string>& reason) {
-        if (Rule::passes(v)) return false;
+        if (detail::passes<Rule>(v)) return false;
         reason = message<Rule, Hide>(v);
         return true;
     }
@@ -1000,7 +1016,7 @@ class Validated {
             if constexpr (one_of<Rule, Proven...>) {
                 return false;
             } else {
-                if (Rule::passes(v)) return false;
+                if (detail::passes<Rule>(v)) return false;
                 visit(type);
                 return detail::failed_for_null<Rule>(v);
             }
@@ -1124,7 +1140,7 @@ public:
 
     // Non-throwing constructor, for input you do not trust.
     [[nodiscard]] static constexpr std::optional<Validated> try_from(T v VETTED_LIFETIMEBOUND) {
-        if ((Rules::passes(v) && ...)) {
+        if ((detail::passes<Rules>(v) && ...)) {
             return Validated{std::move(v), already_checked{}};
         }
         return std::nullopt;
@@ -1394,7 +1410,7 @@ public:
     // Non-throwing narrowing. Runs only the rules the other type lacks.
     template <RuleFor<T>... Proven>
     [[nodiscard]] static constexpr std::optional<Validated> try_from(Validated<T, Proven...> other) {
-        const bool passed = ((one_of<Rules, Proven...> || Rules::passes(other.get())) && ...);
+        const bool passed = ((one_of<Rules, Proven...> || detail::passes<Rules>(other.get())) && ...);
         if (!passed) return std::nullopt;
         return Validated{std::move(other.value_), already_checked{}};
     }
@@ -2104,7 +2120,7 @@ struct AllOf {
                   "no size passes: the first limit of SizeBetween or CharactersBetween is more than the second");
     static constexpr bool passes(const detail::fits<Rules...> auto& v) {
         static_assert(detail::gets_whole<decltype(v), Rules...>, "The parameter of Rule::passes is too small for the value");
-        return (Rules::passes(v) && ...);
+        return (detail::passes<Rules>(v) && ...);
     }
     static std::string requirement() {
         std::string s;
@@ -2119,7 +2135,7 @@ template <typename... Rules>
 struct AnyOf {
     static constexpr bool passes(const detail::fits<Rules...> auto& v) {
         static_assert(detail::gets_whole<decltype(v), Rules...>, "The parameter of Rule::passes is too small for the value");
-        return (Rules::passes(v) || ...);
+        return (detail::passes<Rules>(v) || ...);
     }
     static std::string requirement() {
         std::string s;
@@ -2133,7 +2149,7 @@ template <typename Rule>
 struct Not {
     static constexpr bool passes(const detail::fits<Rule> auto& v) {
         static_assert(detail::gets_whole<decltype(v), Rule>, "The parameter of Rule::passes is too small for the value");
-        return !Rule::passes(v);
+        return !detail::passes<Rule>(v);
     }
     static std::string requirement() { return "not " + detail::part<Rule>(); }
 };
@@ -2146,7 +2162,7 @@ struct Named {
     static constexpr std::string_view description = Description.view();
     static constexpr bool passes(const detail::fits<Rule> auto& v) {
         static_assert(detail::gets_whole<decltype(v), Rule>, "The parameter of Rule::passes is too small for the value");
-        return Rule::passes(v);
+        return detail::passes<Rule>(v);
     }
     static std::string requirement() { return Description.data; }
 };
@@ -2288,7 +2304,7 @@ struct Each {
     static constexpr bool passes(const detail::elements_fit<Rule> auto& c) {
         for (const auto& element : c) {
             static_assert(detail::gets_whole<decltype(element), Rule>, "The parameter of Rule::passes is too small for the value");
-            if (!Rule::passes(element)) return false;
+            if (!detail::passes<Rule>(element)) return false;
         }
         return true;
     }
@@ -2298,7 +2314,7 @@ struct Each {
     static std::string failure(const auto& c) {
         std::size_t index = 0;
         for (const auto& element : c) {
-            if (!Rule::passes(element)) {
+            if (!detail::passes<Rule>(element)) {
                 return "element " + std::to_string(index) + ": " + detail::failure<Rule, Hide>(element);
             }
             ++index;
@@ -2311,7 +2327,7 @@ struct Each {
     static void failures(const auto& c, auto add) {
         std::size_t index = 0, failed = 0;
         for (const auto& element : c) {
-            if (!Rule::passes(element) && ++failed <= detail::shown_elements) {
+            if (!detail::passes<Rule>(element) && ++failed <= detail::shown_elements) {
                 detail::failures<Rule, Hide>(
                     element, [&](std::string reason) { add("element " + std::to_string(index) + ": " + std::move(reason)); });
             }
@@ -3201,7 +3217,7 @@ using volatile_like = std::conditional_t<std::is_volatile_v<V>, volatile Class, 
 template <auto Predicate, typename V>
 constexpr bool satisfied(const V& v) {
     if constexpr (!std::is_member_pointer_v<decltype(Predicate)>) {
-        return Predicate(v);
+        return detail::holds<Predicate>(v);
     } else {
         static_assert(std::is_invocable_r_v<bool, decltype(Predicate), const typename held<V>::type&>,
                       "The member in Satisfies is not in this class, is not const, has parameters, or does not give a bool");

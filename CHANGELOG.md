@@ -76,6 +76,12 @@ the changes up to the next version.
   variable with a name such as `text` or `prefix`.
 - `InVar` and `NotInVar` with a plain array compile with MSVC:
   `inline constexpr int sizes[] = {38, 40, 42};`.
+- GCC and Clang give no warning (`-Wsign-conversion`, `-Wdouble-promotion`) about the header if
+  a rule passes a `char` to a function that takes an `unsigned char`, as those in `<cctype>` do,
+  or a `float` to one that takes a `double`.
+- `try_from` does not compile with a rule that can change the value:
+  `passes(std::string& text)`. It let the rule do that after the rules before it had run. The
+  constructor did not compile before either.
 
 ## 0.7.1 - 2026-12-31
 

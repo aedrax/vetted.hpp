@@ -1509,6 +1509,44 @@ void test_array() {
     CHECK(Validated<int, NotInVar<open_doors>>::try_from(7));
 }
 
+// ---------------------------------------------------------------------------
+// 26. A char for a function that takes an unsigned char, and a float for one that takes a
+// double. The header gave a warning with -Wsign-conversion and -Wdouble-promotion.
+// ---------------------------------------------------------------------------
+
+struct IsLight {
+    static constexpr bool passes(double kilograms) { return kilograms < 2.5; }
+    static std::string requirement() { return "light"; }
+};
+
+void test_other_parameter() {
+    using Initial = Validated<char, IsWord, Satisfies<is_word, "a letter">, AllOf<IsWord>, AnyOf<IsWord>, Not<Not<IsWord>>, Named<IsWord, "a letter">>;
+    CHECK(Initial::try_from('a') && Initial{'z'} == 'z' && !Initial::try_from('!'));
+    CHECK(Initial::violations('!').size() == 6 && Validated<char, NonZero>{Validated<char, NonZero, IsWord>{'a'}} == 'a');
+    CHECK((Validated<char, NonZero, IsWord>::try_from(Validated<char, NonZero>{'!'}) == std::nullopt));
+    CHECK(Identifier::try_from("abc") && Identifier::violations("a!").size() == 2);
+    using Weight = Validated<float, IsLight, Satisfies<is_small, "< 100">>;
+    CHECK(Weight::try_from(1.5F) && Weight::violations(3.0F).size() == 1);
+}
+
+// ---------------------------------------------------------------------------
+// 27. A rule cannot change the value. try_from let it, so the text could be empty after
+// NonEmpty.
+// ---------------------------------------------------------------------------
+
+struct SeesConst {
+    static constexpr bool passes(std::string&) { return false; }
+    static constexpr bool passes(const std::string&) { return true; }
+    static std::string requirement() { return "const"; }
+};
+
+void test_const_value() {
+    using Title = Validated<std::string, SeesConst>;
+    using LongTitle = Validated<std::string, SeesConst, NonEmpty>;
+    CHECK(Title::try_from("Ann") && Title{"Ann"} == "Ann" && !Title::violation("Ann"));
+    CHECK(LongTitle::try_from(Title{"Ann"}) && !LongTitle::try_from(""));
+}
+
 }  // namespace
 
 int main() {
@@ -1540,6 +1578,8 @@ int main() {
     test_only_chars();
     test_bool();
     test_array();
+    test_other_parameter();
+    test_const_value();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
