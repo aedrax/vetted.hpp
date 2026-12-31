@@ -13,6 +13,8 @@ next version.
 
 - `parse`, `parse_violation` and `parse_check` read the number of an `enum class`:
   `KnownCarrier::parse("2")`.
+- The README has a list of the compilers that work. The docs show a rule with a regular
+  expression, and how to call a validated `std::function`.
 
 ### Fixed
 

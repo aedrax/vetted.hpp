@@ -635,6 +635,22 @@ void test_extended_float() {
 #endif
 }
 
+// A std::function that is made from a validated one is a copy of the function in it, and
+// does not hold the Validated. So a Validated has no operator().
+int twice(int n) { return 2 * n; }
+
+void test_function() {
+    using Function = std::function<int(int)>;
+    using Callback = Validated<Function, NotNull>;
+    static_assert(!std::is_invocable_v<Callback, int>);
+    Callback callback{twice};
+    CHECK(callback.get()(2) == 4 && !Callback::try_from(nullptr) && !Callback::try_from(Function{}));
+    Function first{callback}, second = callback, third;
+    third = callback;
+    const std::vector<Function> list{callback, first, second, third};
+    CHECK(std::ranges::all_of(list, [](const Function& f) { return f.target<int (*)(int)>() != nullptr && f(2) == 4; }));
+}
+
 void test_not_blank() {
     CHECK(Validated<std::string, NotBlank>::violation("  ") == "value \"  \": expected not blank");
 }
@@ -743,6 +759,7 @@ int main() {
     test_limit_with_no_number();
     test_not_blank();
     test_extended_float();
+    test_function();
     test_related();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;

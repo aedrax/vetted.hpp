@@ -236,6 +236,27 @@ For a `Validated<const char*, ...>`, put `NotNull` first, so the text rules neve
 read through a null pointer. A `Validated<std::string, ...>` or a
 `Validated<std::string_view, ...>` checks this by itself.
 
+## A regular expression
+
+There is no rule for a pattern. Use `Satisfies` with a function:
+
+```cpp
+inline bool is_order_code(std::string_view text) {
+    static const std::regex pattern("[A-Z]{3}-[0-9]{4}");
+    return text.size() <= 100 && std::regex_match(text.begin(), text.end(), pattern);
+}
+using OrderCode = Validated<std::string, Satisfies<is_order_code, "a code such as ABC-1234">>;
+
+auto reason = OrderCode::violation("abc");   // "value "abc": expected a code such as ABC-1234"
+```
+
+Test the size in the function, before the match. A `std::regex` can use up the stack on a
+long text, and that ends the program. A rule such as `SizeAtMost<100>` in front of it is
+not enough, because `violations` runs each rule, also after one that fails.
+
+A `std::regex` does not run at compile time. So a `constexpr` value of such a type does
+not compile, but a `const` one does.
+
 ## Time limits
 
 A `std::chrono` duration cannot be a template argument, so `AtMost<5s>` does not

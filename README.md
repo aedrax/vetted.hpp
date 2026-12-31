@@ -343,6 +343,13 @@ makes a different type in each `.cc` file. Then a function that takes a
 `PlayerCount` cannot be called from another file, and the linker says "undefined
 reference".
 
+GCC 15 and older read a `>` in a lambda in the `using` line as the end of the list. So
+`Satisfies<[](int n) { return n > 5; }, "more than 5">` does not compile there. Give
+the lambda a name, or write `(n > 5)`.
+
+For text that must match a pattern, see
+[A regular expression](docs/rules.md#a-regular-expression).
+
 ### Chaining rules
 
 List rules. They run in order and stop at the first failure:
@@ -549,6 +556,16 @@ owner->balance;                                            // no null check
 std::unique_ptr<Account> account = std::move(owner).take();
 ```
 
+A `std::function` can have the rule `NotNull` too. Call it with `get()`:
+
+```cpp
+using Callback = Validated<std::function<void(int)>, NotNull>;
+void on_change(const Callback& callback) { callback.get()(5); }   // never empty
+```
+
+`callback(5)` does not compile. If it did, `std::function<void(int)> f{callback}` would
+hold a `Callback` that holds the function, and not a copy of the function.
+
 ### Does it copy or move the value in?
 
 The constructor, `try_from` and `check` take `T` by value and move it, so an
@@ -682,6 +699,19 @@ Yes, if you use only the functions that do not throw, such as `try_from`,
 `parse`, `check` and `violation`. The throwing constructor contains a `throw`,
 and the compiler rejects it under `-fno-exceptions` only when you use it. The
 tests build one file with `-fno-exceptions` to keep this true.
+
+### Which compilers does it work with?
+
+| Compiler | Version |
+|---|---|
+| GCC | 11 or later |
+| Clang | 18 or later |
+| Apple Clang | Xcode 26 |
+| MSVC | Visual Studio 2022 17.6 or later |
+
+CI runs the tests with all four, in C++20 and in C++23. Clang 16 and 17 work too, but
+they do not take a floating-point number as a template argument. So `AtMost<2.5>` does
+not compile there. Use `AtMostVar<limit>`.
 
 ### Does it need C++20?
 
