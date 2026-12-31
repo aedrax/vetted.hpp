@@ -261,9 +261,9 @@ auto reason = City::violation("");  // "value "": expected >= 1 character and <=
 
 The text rules read a `std::u8string` and a `std::u8string_view` in the same way, and the
 text of a rule can be a `u8` literal: `Validated<std::u8string, OnlyChars<u8"äöüß">>`. A message
-is a `std::string` with that text in UTF-8. `parse` does not take these types. No rule reads
-the characters of a `std::wstring` or a `std::u16string`: for those, use the size rules or
-`Satisfies`.
+is a `std::string` with that text in UTF-8. `parse` does not take these types. No text rule
+reads a `std::wstring` or a `std::u16string`. For those, use the size rules, `Each` or
+`Satisfies`: `Validated<std::wstring, Each<Between<L'a', L'z'>>>`.
 
 For a buffer or a packet with a fixed size, use the size rules. `OnlyChars` compares
 characters too, so `OnlyChars<"äöüß">` works. With MSVC, add the flag `/utf-8`, so that the
