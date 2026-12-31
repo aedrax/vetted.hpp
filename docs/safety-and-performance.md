@@ -178,6 +178,17 @@ value is in use, validate a type that owns it, such as
 `Validated<std::string, ...>`. A view is fine for a string literal, or for a
 buffer that nothing changes while the value is in use.
 
+So do not make one from a temporary. The text of `load()` is gone after this line:
+
+```cpp
+std::string load();
+
+auto title = Validated<std::string_view, NonEmpty>::try_from(load());   // wrong: refers to nothing
+auto name  = Validated<std::string, NonEmpty>::try_from(load());        // fine: owns the text
+```
+
+Clang 20 and later warn about the first one. GCC and MSVC do not.
+
 A `std::span<int>` also lets its own holder change the elements, through `get()`.
 Use a `std::span<const int>` if nobody has to write.
 

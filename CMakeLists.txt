@@ -172,6 +172,24 @@ if(VETTED_BUILD_TESTS)
             PASS_REGULAR_EXPRESSION "is too small for the value|The member in Satisfies" RESOURCE_LOCK build)
     endforeach()
 
+    # Clang 20 and later must warn about a view of a temporary string or list.
+    add_executable(vetted_dangling_test tests/vetted_dangling_test.cc)
+    target_link_libraries(vetted_dangling_test PRIVATE vetted::vetted)
+    target_compile_options(vetted_dangling_test PRIVATE ${VETTED_STRICT_FLAGS})
+    add_test(NAME vetted_dangling_test COMMAND vetted_dangling_test)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 20)
+        foreach(view CONSTRUCTOR TRY_FROM CHECK NAME SPAN)
+            set(target vetted_dangling_${view}_warning)
+            add_library(${target} OBJECT EXCLUDE_FROM_ALL tests/vetted_dangling_test.cc)
+            target_link_libraries(${target} PRIVATE vetted::vetted)
+            target_compile_definitions(${target} PRIVATE DANGLING_${view})
+            add_test(NAME ${target}
+                COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target ${target})
+            set_tests_properties(${target} PROPERTIES
+                PASS_REGULAR_EXPRESSION "will be destroyed at the end of the full-expression" RESOURCE_LOCK build)
+        endforeach()
+    endif()
+
     add_test(NAME check_install COMMAND ${CMAKE_COMMAND} "-DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/check_install"
         "-DGENERATOR=${CMAKE_GENERATOR}" "-DCOMPILER=${CMAKE_CXX_COMPILER}"
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_install.cmake)

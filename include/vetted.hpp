@@ -646,14 +646,27 @@ template <typename U, typename T>
 concept holds_related = is_validated<U> && std::convertible_to<const typename U::value_type&, T> &&
                         !c_string<typename U::value_type, T>;
 
+// A std::string. A std::string_view of it has the same text, so it passes the
+// same rules.
+template <typename T>
+constexpr bool is_string = false;
+template <typename Allocator>
+constexpr bool is_string<std::basic_string<char, std::char_traits<char>, Allocator>> = true;
+
+// A validated std::string without the rule Secret.
+template <typename V>
+concept open_string = is_validated<V> && is_string<typename held<V>::type> && !has_secret<V>;
+
 // What else becomes a T, and is not a T: text that converts only through a
 // std::string_view, such as a std::string_view for a std::string, and a Validated
 // with another T. That one can convert by itself, but the messages must see its rule
-// Secret. A Validated with the same T is not in this group, as for a number_holder.
+// Secret. A Validated with the same T is not in this group, as for a number_holder. Neither
+// is a validated std::string with no secret for a std::string_view: it converts by itself,
+// and Clang can then see that the view refers to it.
 template <typename U, typename T>
 concept other_value =
     !reads_as_number<U, T> && !wrong_input<U, T> && !requires(const U& u) { detail::takes_validated<T>(u); } &&
-    (std::convertible_to<const U&, T> ? has_own_rules<U>
+    (std::convertible_to<const U&, T> ? has_own_rules<U> && !(std::is_same_v<T, std::string_view> && open_string<U>)
                                       : holds_related<U, T> ||
                                             (text<T> && text<U> && std::constructible_from<T, std::string_view>));
 
@@ -681,13 +694,6 @@ constexpr auto text_in(const U& u) {
         return u.get();
     }
 }
-
-// A std::string. A std::string_view of it has the same text, so it passes the
-// same rules.
-template <typename T>
-constexpr bool is_string = false;
-template <typename Allocator>
-constexpr bool is_string<std::basic_string<char, std::char_traits<char>, Allocator>> = true;
 
 // True for a rule that says the same about a pointer and about the pointer that it
 // converts to: NotNull, Secret and Tag. Another rule can read the object or the
@@ -962,8 +968,9 @@ public:
 
     // Throwing constructor. `explicit`, so a raw T never becomes a Validated by
     // accident. Every conversion is a visible decision to run the checks.
-    // Takes T by value and moves it, so T can be a std::unique_ptr.
-    constexpr explicit Validated(T v) : value_(checked<hides<T>>(std::move(v))) {}
+    // Takes T by value and moves it, so T can be a std::unique_ptr. With a
+    // std::string_view or a std::span, Clang warns if the text or the list goes away first.
+    constexpr explicit Validated(T v VETTED_LIFETIMEBOUND) : value_(checked<hides<T>>(std::move(v))) {}
 
     // The same for a number of another type, when T is an integer or an enum. A value that
     // T cannot represent fails, and the message has the value as it came in:
@@ -994,7 +1001,7 @@ public:
 #endif
 
     // Non-throwing constructor, for input you do not trust.
-    [[nodiscard]] static constexpr std::optional<Validated> try_from(T v) {
+    [[nodiscard]] static constexpr std::optional<Validated> try_from(T v VETTED_LIFETIMEBOUND) {
         if ((Rules::passes(v) && ...)) {
             return Validated{std::move(v), already_checked{}};
         }
@@ -1132,7 +1139,7 @@ public:
     // C++23: the value, or the reason it failed. The same checks and the same
     // text as violation(). The parentheses are for code with a macro `check`, such
     // as Unreal Engine. That code calls (Quantity::check)(v).
-    [[nodiscard]] static constexpr std::expected<Validated, std::string> (check)(T v) {
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> (check)(T v VETTED_LIFETIMEBOUND) {
         return check_value<hides<T>>(std::move(v));
     }
 

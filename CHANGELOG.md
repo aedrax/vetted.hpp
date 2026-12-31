@@ -18,6 +18,9 @@ the changes up to the next version.
   `element 2: value 50: expected sorted` was `value: expected sorted`.
 - `OnlyChars` and `OnlyCharsVar` with a character outside ASCII reject text that they
   accepted before, because they compare whole characters now. See "Fixed".
+- Clang 20 and later warn if you make a validated `std::string_view` or `std::span` from a
+  temporary `std::string` or list and keep it: `auto title = Title::try_from(load());`. It
+  refers to text that is gone. A type with a `std::string` owns its text.
 
 ### Added
 
