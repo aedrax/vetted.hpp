@@ -666,6 +666,22 @@ constexpr bool is_string<std::basic_string<char, std::char_traits<char>, Allocat
 template <typename Rule>
 constexpr bool for_any_pointer = std::is_same_v<Rule, NotNull> || std::is_same_v<Rule, Secret>;
 
+// True if no null pointer passes Rule: for NotNull, and for a Named, an AllOf or an AnyOf
+// that has it (see below).
+template <typename Rule>
+constexpr bool excludes_null = std::is_same_v<Rule, NotNull>;
+
+// A pointer or a smart pointer. A std::function can be null too, but it has no ->.
+template <typename T>
+concept has_arrow = std::is_pointer_v<T> || requires(const T& p) { p.operator->(); };
+
+// True if v failed Rule because it is null.
+template <typename Rule>
+constexpr bool failed_for_null([[maybe_unused]] const auto& v) {
+    if constexpr (excludes_null<Rule>) return !(v != nullptr);
+    else return false;
+}
+
 // Two raw pointers, or two smart pointers of the same template with element types
 // that convert: an Account* and a const Account*, or a std::shared_ptr of each.
 template <typename From, typename To>
@@ -725,8 +741,8 @@ class Validated {
     template <typename U>
     using First = typename detail::first_rule<T, U>::type;
 
-    // True if NotNull is in the list of rules.
-    static constexpr bool not_null = one_of<NotNull, Rules...>;
+    // True if NotNull is in the list of rules, or in one of them: Named<NotNull, "an account">.
+    static constexpr bool not_null = (detail::excludes_null<Rules> || ...);
 
     // True if a Validated<From, Proven...> has every rule of this type, and does
     // not lose the rule Secret.
@@ -825,7 +841,8 @@ class Validated {
     }
 
     // Calls visit with the type of each rule that fails and is not in Proven.
-    // Stops if NotNull fails, because the rules after it read through the pointer.
+    // Stops if NotNull fails, because the rules after it read through the pointer. The
+    // same for a rule that has NotNull in it, if the pointer is null.
     template <typename... Proven>
     static constexpr void visit_failures(const T& v, auto&& visit) {
         [[maybe_unused]] const auto stops = [&]<typename Rule>([[maybe_unused]] std::type_identity<Rule> type) {
@@ -834,7 +851,7 @@ class Validated {
             } else {
                 if (Rule::passes(v)) return false;
                 visit(type);
-                return std::is_same_v<Rule, NotNull>;
+                return detail::failed_for_null<Rule>(v);
             }
         };
         static_cast<void>((stops(std::type_identity<Rules>{}) || ...));
@@ -1043,7 +1060,8 @@ public:
     // time. For Each, a message for each element that fails, up to 10, and then
     // their count. Empty if the value passes. It does not stop at the first failure,
     // so each rule must be safe for a value that failed the rules before it.
-    // NotNull is the exception: the rules after it do not run on a null pointer.
+    // NotNull is the exception, also in a Named or an AllOf: the rules after it do
+    // not run on a null pointer.
     [[nodiscard]] static constexpr std::vector<std::string> violations(argument v) { return all_failures<hides<T>>(v); }
     template <detail::raw_input<T> U>
     [[nodiscard]] static constexpr std::vector<std::string> violations(U u) { return all_failures_of<hides<U>>(+u); }
@@ -1138,7 +1156,7 @@ public:
     // nothing to check. Implicit, so the narrower type is accepted wherever
     // the wider one is. Takes the other value by value, so an rvalue is moved.
     // A pointer also converts to a pointer to const or to a base class, if the
-    // rules of this type are only NotNull, Secret and Tag.
+    // rules of this type are only NotNull, Secret and Tag, or a Named with one of them.
     template <typename From, RuleFor<From>... Proven>
         requires (widens<From, Proven...>)
     constexpr Validated(Validated<From, Proven...> other) : value_(std::move(other.value_)) {}
@@ -1184,12 +1202,12 @@ public:
     }
 
     // For a T that is a struct, block->offset instead of block.get().offset.
-    constexpr const T* operator->() const VETTED_LIFETIMEBOUND requires (!not_null) { return &value_; }
+    constexpr const T* operator->() const VETTED_LIFETIMEBOUND requires (!not_null || !detail::has_arrow<T>) { return &value_; }
 
-    // With the rule NotNull, T is a pointer that is safe to read through. So ->
+    // With the rule NotNull, also in a Named, T is a pointer that is safe to read through. So ->
     // and * reach the object that it points to, for a smart pointer too:
     // user->name, not user.get()->name.
-    constexpr auto operator->() const requires not_null {
+    constexpr auto operator->() const requires (not_null && detail::has_arrow<T>) {
         if constexpr (std::is_pointer_v<T>) return value_;
         else return value_.operator->();
     }
@@ -1905,6 +1923,14 @@ struct Named {
 namespace detail {
 template <typename Rule, fixed_string Description>
 constexpr bool is_secret<Named<Rule, Description>> = is_secret<Rule>;
+template <typename Rule, fixed_string Description>
+constexpr bool for_any_pointer<Named<Rule, Description>> = for_any_pointer<Rule>;
+template <typename Rule, fixed_string Description>
+constexpr bool excludes_null<Named<Rule, Description>> = excludes_null<Rule>;
+template <typename... Rules>
+constexpr bool excludes_null<AllOf<Rules...>> = (excludes_null<Rules> || ...);
+template <typename... Rules>
+constexpr bool excludes_null<AnyOf<Rules...>> = sizeof...(Rules) != 0 && (excludes_null<Rules> && ...);
 }  // namespace detail
 
 // Passes always. The error messages of a type with this rule do not show the

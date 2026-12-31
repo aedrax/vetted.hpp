@@ -1360,6 +1360,71 @@ void test_recursive() {
     CHECK(Children::violation({Node{1}, Node{-2}}) == "element 1: value: expected a value >= 0");
 }
 
+// ---------------------------------------------------------------------------
+// 22. NotNull inside another rule: the rules after it do not read a null pointer
+// ---------------------------------------------------------------------------
+
+struct Wallet { int cents = 5; };
+struct RichWallet : Wallet {};
+struct HasMoney {
+    static constexpr bool passes(const auto& wallet) { return wallet->cents > 0; }   // reads through the pointer
+    static std::string requirement() { return "with money"; }
+};
+using NamedNotNull = Named<NotNull, "a wallet">;
+
+template <typename Pointer, typename... Rules>
+void test_null_inside(const std::string& reason) {
+    using V = Validated<Pointer, Rules..., HasMoney>;
+    CHECK(!V::try_from(nullptr) && V::violation(nullptr) == reason && V::violations(nullptr) == std::vector{reason});
+    int rules = 0;
+    V::for_each_violation(nullptr, [&](auto) { ++rules; });
+    CHECK(rules == 1);
+    static RichWallet wallet;
+    if constexpr (std::is_pointer_v<Pointer>) CHECK(V{&wallet}->cents == 5 && V{&wallet}.operator->() == &wallet);
+    else CHECK(V{Pointer(new RichWallet)}->cents == 5);
+}
+
+template <typename From, typename To>
+constexpr bool widens_to = std::is_convertible_v<Validated<From, NamedNotNull>, Validated<To, NamedNotNull>>;
+static_assert(widens_to<Wallet*, const Wallet*> && widens_to<RichWallet*, Wallet*> && widens_to<std::shared_ptr<Wallet>, std::shared_ptr<const Wallet>>);
+static_assert(!widens_to<const Wallet*, Wallet*> && !std::is_convertible_v<Validated<Wallet*, NotNull>, Validated<const Wallet*, NamedNotNull>>);
+static_assert(!std::is_convertible_v<Validated<Wallet*, Named<HasMoney, "x">>, Validated<const Wallet*, Named<HasMoney, "x">>>);
+
+// A null pointer passes these, so -> does not reach the object, and the rules after them run.
+template <typename V>
+constexpr bool reaches = requires(const V& v) { v->cents; };
+static_assert(reaches<Validated<Wallet*, NamedNotNull>> && !reaches<Validated<Wallet*, Not<NotNull>>>);
+static_assert(!reaches<Validated<Wallet*, AnyOf<NotNull, Secret>>> && !reaches<Validated<Wallet*, AnyOf<>>> && !reaches<Validated<Wallet*, Each<NotNull>>>);
+
+// A std::function has no -> of its own, so the one of Validated reaches it.
+static_assert(requires(const Validated<std::function<int()>, NamedNotNull>& f) { f->operator()(); });
+static_assert(requires(const Validated<std::unique_ptr<int[]>, NamedNotNull>& p) { p->get(); p.get()[0]; });
+
+// Every function of the type.
+}  // namespace
+template class vetted::Validated<std::function<void()>, Named<NotNull, "a callback">>;
+template class vetted::Validated<std::function<void()>, NotNull>;
+namespace {
+
+void test_not_null_inside() {
+    test_null_inside<Wallet*, NamedNotNull>("value: expected a wallet");
+    test_null_inside<const Wallet*, Named<NamedNotNull, "a full wallet">>("value: expected a full wallet");
+    test_null_inside<std::shared_ptr<Wallet>, NamedNotNull>("value: expected a wallet");
+    test_null_inside<std::unique_ptr<RichWallet>, AllOf<Secret, NotNull>>("value: expected a secret and not null");
+    test_null_inside<Wallet*, AnyOf<NamedNotNull, AllOf<NotNull, HasMoney>>>("value: expected a wallet, or not null and with money");
+    using Word = Validated<const char*, Named<NotNull, "set">, StartsWith<"a">>;
+    CHECK(Word::violations(nullptr) == std::vector<std::string>{"value: expected set"} && Word::try_from("ann"));
+
+    // If the pointer is not null, the rules after the one that fails run.
+    Wallet empty{0};
+    using Twice = Validated<Wallet*, AllOf<NotNull, HasMoney>, HasMoney>;
+    CHECK(Twice::violations(&empty).size() == 2 && Twice::violations(nullptr).size() == 1);
+    using Wallets = Validated<std::vector<const Wallet*>, Each<AllOf<NotNull, HasMoney>>>;
+    CHECK(Wallets::violations({nullptr, &empty}).size() == 2);
+    using Null = Validated<Wallet*, Not<NotNull>, Named<Not<NotNull>, "no wallet">>;
+    CHECK(Null::violations(&empty).size() == 2 && Null::try_from(nullptr));
+}
+
 }  // namespace
 
 int main() {
@@ -1384,6 +1449,7 @@ int main() {
     test_parts();
     test_recursive();
     test_validated_numbers();
+    test_not_null_inside();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

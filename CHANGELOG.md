@@ -7,6 +7,21 @@ The versions before 0.5.0 have no git tag. For those, the date is the day
 `project()` changed to that version, and the list has the changes up to the
 next version.
 
+## Unreleased
+
+### Changes that can break your code
+
+- A pointer with `NotNull` inside a `Named` or an `AllOf`, or in every type of an `Either`,
+  has `->` and `*`, as with a plain `NotNull`. Before, `->` reached the pointer itself. So
+  for a smart pointer, write `owner.get().use_count()` and not `owner->use_count()`.
+
+### Fixed
+
+- `violations` and `for_each_violation` read through a null pointer if the `NotNull` was
+  inside a `Named` or an `AllOf`, and a rule after it reads the object. They stop there now.
+- A pointer with a `Named<NotNull, "text">` converts to a pointer to `const` or to a base
+  class, as with a plain `NotNull`.
+
 ## 0.7.1 - 2026-12-31
 
 ### Added

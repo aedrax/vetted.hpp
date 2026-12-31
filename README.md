@@ -189,7 +189,9 @@ auto c = Quantity::parse_violation("5000");    // "value 5000: expected <= 1000"
 
 `violations` and `for_each_violation` do not stop at the first failure, so each
 rule must be safe for a value that failed the rules before it. `NotNull` is the
-exception: if it fails, the rules after it do not run.
+exception: if it fails, the rules after it do not run. This is so inside a `Named` and an
+`AllOf` too. For a list of pointers, write `Each<AllOf<NotNull, HasMoney>>`, and not
+`Each<NotNull>, Each<HasMoney>`.
 
 `try_from`, `check` and `violation` do not throw when a rule fails. Only a
 failed allocation for the message can throw `std::bad_alloc`. Like
@@ -548,9 +550,9 @@ a `size()` that you can iterate. The text rules cover anything that converts
 to `std::string_view`. For a struct, write a rule that reads the whole
 struct. For a pointer, put `NotNull` first. The example has one of each.
 
-With `NotNull` in the list, `->` and `*` reach the object that the pointer
-points to, for a smart pointer too. To take a `std::unique_ptr` back out, move
-it: `std::move(owner).take()`.
+With `NotNull` in the list, also as `Named<NotNull, "an account">`, `->` and `*` reach
+the object that the pointer points to, for a smart pointer too. To take a
+`std::unique_ptr` back out, move it: `std::move(owner).take()`.
 
 ```cpp
 using Owner = Validated<std::unique_ptr<Account>, NotNull>;

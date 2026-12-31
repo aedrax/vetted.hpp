@@ -38,6 +38,8 @@ template class vetted::Validated<double, vetted::Finite>;
 template class vetted::Validated<const char*, vetted::NotNull>;
 template class vetted::Validated<std::shared_ptr<const int>, vetted::NotNull>;
 template class vetted::Validated<std::unique_ptr<const int>, vetted::NotNull>;
+template class vetted::Validated<const int*, vetted::Named<vetted::NotNull, "a number">>;
+template class vetted::Validated<std::unique_ptr<const int>, vetted::Named<vetted::NotNull, "a number">>;
 template class vetted::Validated<std::string, vetted::NonEmpty>;
 template class vetted::Validated<std::string, vetted::Secret>;
 template class vetted::Validated<std::string_view, vetted::NonEmpty>;
