@@ -1044,6 +1044,15 @@ const std::map<int, bool> no_keys;
 std::multimap<unsigned, int> ports{{4294967295u, 1}, {80, 2}};
 std::map<double, int> rates{{0.5, 1}};
 Validated<std::map<int, int>, NonEmpty> checked_keys{std::map<int, int>{{5, 6}}};
+// Text, a number or a pair makes one of these, as with a JSON value. So it compares with a key and with an element.
+struct Json {
+    std::string text;
+    Json(const std::string& s) : text(s) {}
+    Json(int n) : text(std::to_string(n)) {}
+    template <typename A, typename B>
+    Json(const std::pair<A, B>& p) : text("[" + Json(p.first).text + "," + Json(p.second).text + "]") {}
+    bool operator==(const Json&) const = default;
+};
 int looks = 0;
 struct CountingOrder { bool operator()(int a, int b) const { ++looks; return a < b; } };
 std::map<int, int, CountingOrder> many_keys;
@@ -1058,6 +1067,9 @@ void test_map() {
     CHECK(!InVar<no_keys>::passes(0) && InVar<no_keys>::requirement() == "one of {}" && InVar<checked_keys>::passes(5) && !InVar<checked_keys>::passes(6));
     CHECK(!InVar<ports>::passes(-1) && InVar<ports>::passes(80) && InVar<ports>::passes(4294967295ll) && InVar<rates>::passes(0.5f) && !InVar<rates>::passes(1.0));
     CHECK(InVar<prices>::passes(std::pair<const std::string, int>("tea", 3)) && !InVar<prices>::passes(std::pair<const std::string, int>("tea", 4)));
+    using JsonItem = Validated<Json, InVar<prices>>;
+    CHECK(JsonItem::try_from(Json("tea")) && !JsonItem::try_from(Json("milk")) && !JsonItem::try_from(Json(std::pair("tea", 3))));
+    CHECK(JsonItem::violation(Json("milk")) == "value: expected one of {\"coffee\" \"tea\"}");
     // It looks for the key, and does not read the whole map.
     for (int i = 0; i < 10000; ++i) many_keys[i] = i;
     looks = 0;

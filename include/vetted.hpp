@@ -2887,12 +2887,13 @@ concept map = requires(const C& c) {
 };
 
 // What InVar compares a V with: the key of an element of a map, or the element of any
-// other container. Also the element of a map, if a V compares with that.
+// other container. Also the element of a map, if a V compares only with that. The key is
+// first, because a JSON value compares with both.
 template <typename C, typename V = std::nullptr_t>
 constexpr const auto& listed(const auto& element) {
     if constexpr (!map<bare_type<C>>) return element;
-    else if constexpr (requires(const V& v) { v == element; }) return element;
-    else return element.first;
+    else if constexpr (requires(const V& v) { v == element.first; } || !requires(const V& v) { v == element; }) return element.first;
+    else return element;
 }
 template <typename C>
 using listed_type = decltype(detail::listed<C>(*std::begin(std::declval<C&>())));
