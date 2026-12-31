@@ -218,6 +218,8 @@ constexpr ServerAddress loopback{"::1"};      // fine
 constexpr ServerAddress oops{"2001:db8:::1"}; // error, with AnyOf<Ipv4Address, Ipv6Address> in it
 ```
 
+`ReadsAs` does so only for an integer, and only from C++23 on.
+
 `Hostname`, `Ipv4Address`, `Ipv6Address`, `EmailAddress`, `Url`, `MacAddress`
 and `Uuid` check the shape of the text and nothing more. They do not resolve
 names and do not cover every corner of the RFCs. `EmailAddress` accepts

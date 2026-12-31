@@ -3041,6 +3041,9 @@ struct FitsInBitsVar {
     static constexpr bool passes(detail::bit_field auto value) {
         const auto v = detail::bare(value);
         const auto n = +detail::current(Bits);   // the number of a Validated or of an enum
+        using Number = std::remove_cvref_t<decltype(detail::bare(detail::current(Bits)))>;
+        static_assert(!std::is_same_v<Number, bool> && !detail::is_character<Number>,
+                      "The variable of FitsInBitsVar is a bool or a character, and not a number of bits");
         constexpr auto d = std::numeric_limits<unsigned long long>::digits;
         if (std::cmp_less(n, 0)) return false;
         if (std::cmp_greater_equal(n, d)) {
@@ -3213,10 +3216,14 @@ namespace detail {
 template <auto Member>
 constexpr bool member_of(auto& object) {
     if constexpr (std::is_member_function_pointer_v<decltype(Member)>) {
+        static_assert(!std::is_pointer_v<std::decay_t<decltype((object.*Member)())>>,
+                      "The member in Satisfies gives a pointer. Use a lambda that compares it with nullptr");
         return static_cast<bool>((object.*Member)());
     } else {
         static_assert(!std::is_array_v<std::remove_reference_t<decltype(object.*Member)>>,
                       "The member in Satisfies is an array. That is always true. Use a lambda");
+        static_assert(!std::is_pointer_v<std::remove_cvref_t<decltype(object.*Member)>>,
+                      "The member in Satisfies is a pointer. Use a lambda that compares it with nullptr");
         return static_cast<bool>(object.*Member);
     }
 }
@@ -3264,7 +3271,8 @@ constexpr bool satisfied(const V& v) {
 //
 // For a class, it also takes a const member function with no parameters, or a data member:
 // Satisfies<&Order::is_paid, "a paid order">. The T can be a pointer to the class. Put
-// NotNull first then. It cannot be a std::optional, because it can be empty.
+// NotNull first then. It cannot be a std::optional, because it can be empty. The member cannot
+// be a pointer: a function that returns the problem or nullptr would mean the opposite.
 //
 // A lambda in the `using` line makes a different type in each .cc file, so a
 // function that takes one cannot be called from another file: "undefined

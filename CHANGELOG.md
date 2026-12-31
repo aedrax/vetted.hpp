@@ -22,11 +22,13 @@ the changes up to the next version.
 - `OnlyChars` and `OnlyCharsVar` with a character outside ASCII reject text that they
   accepted before, because they compare whole characters now. See "Fixed".
 - A validated `std::wstring`, `std::u8string` or other string converts to its view, as a
-  `std::string` does. So two things are now errors, as they are for a `std::string`. A call is
+  `std::string` does. So some code is now an error, as it is for a `std::string`. A call is
   ambiguous if one overload takes the string, or a validated one, and another one takes the view,
   a validated view or a `std::optional` of a view: pass `title.get()`. If both overloads take a
-  validated type, name the one that you want: `show(Title{title})`. And a string does not take
-  the value in braces: write `return title;` and not `return {title};`.
+  validated type, name the one that you want: `show(Title{title})`. Do the same if one takes the
+  view and the other one a `std::span`: `show(std::wstring_view{title})`. And a string does not
+  take the value in braces: write `return title;` and not `return {title};`. A call with braces,
+  `show({title})`, can also be ambiguous, or choose an overload for a list of views.
 - `passes` of a text rule takes a type of the header, and not a `std::string_view`. So a
   `bool (*)(std::string_view)` cannot point to `Hostname::passes`. Use a `std::function` or a
   lambda.
@@ -36,7 +38,8 @@ the changes up to the next version.
   `operator std::string_view` works as before.
 - `try_from` does not compile with a rule that can change the value, such as one with
   `passes(std::string& text)`. The constructor did not before either. The rule could change the
-  value after the other rules had run: write `passes(const std::string& text)`.
+  value after the other rules had run: write `passes(const std::string& text)`. With
+  `passes(auto& v)`, the rule compiles, and calls the `const` version of a member function.
 - The new rules (`ReadsAs`, and `CharactersIs`, `CharactersAtLeast`, `CharactersAtMost` and
   `CharactersBetween`, also with `Var`) can have the name of a rule of your own. With
   `using namespace vetted;` outside a namespace, that name is then ambiguous. Put your rule in a
@@ -88,8 +91,8 @@ the changes up to the next version.
   a rule passes a `char` to a function that takes an `unsigned char`, as those in `<cctype>` do,
   or a `float` to one that takes a `double`. A `char` for a `char32_t` or an `unsigned` gives no
   warning either. There `'\xE9'` becomes 4294967273, so take an `unsigned char`.
-- `FitsInBitsVar` takes a variable that is a `Validated` or an enum without `class`. The other
-  `Var` rules did.
+- `FitsInBitsVar` takes a variable that converts to a number: a `Validated`, an enum without
+  `class` or a `std::reference_wrapper`. The other `Var` rules did.
 
 ## 0.7.1 - 2026-12-31
 

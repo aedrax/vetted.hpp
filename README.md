@@ -322,7 +322,7 @@ exactly what each rule accepts.
 | `CharactersIs<N>`, `CharactersAtLeast<N>`, `CharactersAtMost<N>`, `CharactersBetween<Lo, Hi>` | the number of characters in UTF-8 text compared with `N`. `"日本"` has 2 characters and a `size()` of 6. See [docs/rules.md](docs/rules.md#characters-and-bytes). |
 | `OnlyChars<"...">` | every character is in the set |
 | `InText<"a", "b">`, `NotInText<"a", "b">` | the text is one of the strings, or none of them |
-| `ReadsAs<T>`, `ReadsAs<T, Base>` | the text is a number that a `T` can hold, as `parse` reads it. For text that stays text: `AnyOf<InText<"auto">, ReadsAs<int>>`. |
+| `ReadsAs<T>`, `ReadsAs<T, Base>` | the text is a number that a `T` can hold, as `parse` reads it. For text that stays text: `AnyOf<InText<"auto">, ReadsAs<int>>`. A `ReadsAs<double>` also takes `nan` and `inf`. |
 | `NotBlank` | at least one character is not an ASCII space, tab or newline. `NonEmpty` accepts `"   "`. |
 | `Printable` | every character is `0x20..0x7E`: no control characters, nothing outside ASCII |
 | `Utf8` | well-formed UTF-8. Also takes a container of bytes. |
@@ -382,6 +382,9 @@ struct Order { bool paid; bool is_paid() const { return paid; } };
 using PaidOrder    = Validated<Order, Satisfies<&Order::is_paid, "a paid order">>;
 using PaidOrderPtr = Validated<const Order*, NotNull, Satisfies<&Order::is_paid, "a paid order">>;
 ```
+
+The member cannot be a pointer, or a function that returns one. Use a lambda that compares it
+with `nullptr`.
 
 A lambda works too, but give it a name in a header: `inline constexpr auto
 solo_or_pairs = [](int players) { ... };`. A lambda written in the `using` line
