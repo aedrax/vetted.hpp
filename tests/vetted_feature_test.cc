@@ -1252,7 +1252,7 @@ struct MakesText {
     operator OwnText() const { return OwnText(s); }
 };
 const MakesText made{"this-text-is-long-so-it-is-on-the-heap"};
-constexpr bool is_empty(const MakesText& text) { return text.s.empty(); }
+bool is_empty(const MakesText& text) { return text.s.empty(); }
 
 void test_short_text() {
     CHECK(StartsWithVar<made>::passes(made.s + "!") && EndsWithVar<made>::passes("!" + made.s) && ContainsVar<made>::passes(made.s) && OnlyCharsVar<made>::passes("this-heap"));
