@@ -6,7 +6,8 @@ A rule is a struct with two static functions. `passes` returns whether a
 value passes. `requirement` returns the condition for the error message.
 `requirement` returns the bare condition ("a power of two", "<= 1000").
 `Validated` adds "expected" when it builds the message, so combinators can
-nest without repeated wording.
+nest without repeated wording. It can return a `std::string`, a `const char*` or a
+`std::string_view`.
 
 ```cpp
 struct PowerOfTwo {

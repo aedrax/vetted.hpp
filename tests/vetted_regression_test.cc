@@ -1004,6 +1004,29 @@ void test_parts() {
     CHECK((Not<AllOf<Even>>::requirement() == "not even" && Not<AnyOf<Even>>::requirement() == "not even" && Each<Positive>::requirement() == "each element > 0"));
 }
 
+// A requirement() that returns another kind of text.
+struct SmallPointer { static constexpr bool passes(int n) { return n < 5; } static const char* requirement() { return "small"; } };
+struct SmallAuto    { static constexpr bool passes(int n) { return n < 5; } static constexpr auto requirement() { return "small"; } };
+struct SmallView    { static constexpr bool passes(int n) { return n < 5; } static constexpr std::string_view requirement() { return "small"; } };
+struct NoText       { static constexpr bool passes(int n) { return n < 5; } static int requirement() { return 5; } };
+static_assert(!RuleFor<NoText, int> && RuleFor<SmallView, int>);
+
+template <typename Small>
+void test_requirement_type() {
+    CHECK(Validated<int, Small>::violation(9) == "value 9: expected small" && Validated<int, Small>::violations(9).size() == 1);
+    CHECK(Validated<int, Not<Small>>::violation(3) == "value 3: expected not small");
+    CHECK(Validated<int, AnyOf<Small, In<7>>>::violation(9) == "value 9: expected small, or one of {7}");
+    CHECK(Validated<int, AnyOf<In<7>, Small>>::violation(9) == "value 9: expected one of {7}, or small");
+    CHECK(Validated<int, AllOf<Small, Even>>::violation(9) == "value 9: expected small and even");
+    CHECK(Validated<int, AllOf<Even, AnyOf<Small, Small>>>::violation(9) == "value 9: expected even and (small, or small)");
+    CHECK(Validated<int, Named<Small, "tiny">>::violation(9) == "value 9: expected tiny");
+    CHECK(Either<Validated<int, Small>, Validated<int, Small, Even>>::violation(9) == "value 9: expected small, or small and even");
+    using List = Validated<std::vector<int>, Each<Small>>;
+    CHECK(List::violation({1, 9}) == "element 1: value 9: expected small");
+    CHECK(List::violations(std::vector<int>(11, 9)).back() == "11 elements fail: expected small");
+    CHECK(thrown([] { return Validated<int, Small>{9}; }) == "value 9: expected small");
+}
+
 // ---------------------------------------------------------------------------
 // 19. A rule that does not fit T is an error at the `using` line
 // ---------------------------------------------------------------------------
@@ -1447,6 +1470,9 @@ int main() {
     test_rule_text();
     test_limits();
     test_parts();
+    test_requirement_type<SmallPointer>();
+    test_requirement_type<SmallAuto>();
+    test_requirement_type<SmallView>();
     test_recursive();
     test_validated_numbers();
     test_not_null_inside();

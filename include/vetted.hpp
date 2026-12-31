@@ -97,7 +97,7 @@ inline namespace v0_7_1 {
 // A Rule is any struct with two static functions (see the toolbox below):
 //
 //     static constexpr bool passes(T value);   // does the value pass?
-//     static std::string   requirement();      // the condition
+//     static std::string   requirement();      // the condition. Or a const char*.
 //
 // Ways to make one:
 //   - Validated{v}            throws std::invalid_argument on failure. Use it
@@ -218,6 +218,10 @@ std::bool_constant<goes_to<V, std::remove_cvref_t<P>>> takes(R (F::*)(P) const);
 template <typename Rule, typename V>
 concept cuts = requires { requires !decltype(detail::takes<V>(std::declval<decltype(&Rule::passes)>()))::value; };
 
+// What requirement() can return: a std::string, a const char* or a std::string_view.
+template <typename S>
+concept requirement_text = std::convertible_to<S, std::string> || std::convertible_to<S, std::string_view>;
+
 }  // namespace detail
 
 // What a Rule for values of type T must provide. The check is compile-time
@@ -228,7 +232,7 @@ concept cuts = requires { requires !decltype(detail::takes<V>(std::declval<declt
 template <typename Rule, typename T>
 concept RuleFor = requires(T v) {
     { Rule::passes(v) } -> std::convertible_to<bool>;
-    { Rule::requirement() } -> std::convertible_to<std::string>;
+    { Rule::requirement() } -> detail::requirement_text;
 } && !detail::cuts<Rule, T>;
 
 // Deliberately NOT constexpr. Calling it during constant evaluation is a
@@ -464,6 +468,12 @@ std::string describe_value(const T& v) {
 
 namespace detail {
 
+template <typename Rule>
+std::string requirement_of() {
+    if constexpr (std::is_convertible_v<decltype(Rule::requirement()), std::string>) return Rule::requirement();
+    else return std::string(std::string_view(Rule::requirement()));
+}
+
 // The message for a value that fails Rule. A rule can make the whole message
 // from the value, with a function `failure`. Each does, to say which element.
 template <typename Rule, bool Hide>
@@ -471,7 +481,7 @@ std::string failure(const auto& v) {
     if constexpr (requires { Rule::template failure<Hide>(v); }) {
         return Rule::template failure<Hide>(v);
     } else {
-        return (Hide ? "value" : describe_value(v)) + ": expected " + Rule::requirement();
+        return (Hide ? "value" : describe_value(v)) + ": expected " + requirement_of<Rule>();
     }
 }
 
@@ -1861,7 +1871,7 @@ constexpr joined_by joiner<AnyOf<Rule>> = joiner<Rule>;
 // Not<Between<0, 10>> says "not >= 0 and <= 10".
 template <typename Rule>
 std::string part(bool parentheses = joiner<Rule> != joined_by::nothing) {
-    return parentheses ? "(" + Rule::requirement() + ")" : Rule::requirement();
+    return parentheses ? "(" + requirement_of<Rule>() + ")" : requirement_of<Rule>();
 }
 
 }  // namespace detail
@@ -1891,7 +1901,7 @@ struct AnyOf {
     }
     static std::string requirement() {
         std::string s;
-        ((s += (s.empty() ? "" : ", or ") + Rules::requirement()), ...);
+        ((s += (s.empty() ? "" : ", or ") + detail::requirement_of<Rules>()), ...);
         return s;
     }
 };
@@ -2088,7 +2098,7 @@ struct Each {
         // None, if another thread changed the limit of a Var rule after the check.
         if (failed == 0) add("value: expected " + requirement());
         if (failed > detail::shown_elements) {
-            add(std::to_string(failed) + " elements fail: expected " + Rule::requirement());
+            add(std::to_string(failed) + " elements fail: expected " + detail::requirement_of<Rule>());
         }
     }
 };

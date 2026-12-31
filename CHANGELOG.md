@@ -21,6 +21,8 @@ next version.
   inside a `Named` or an `AllOf`, and a rule after it reads the object. They stop there now.
 - A pointer with a `Named<NotNull, "text">` converts to a pointer to `const` or to a base
   class, as with a plain `NotNull`.
+- A rule with a `requirement()` that returns a `const char*` compiles inside `Not`, `AnyOf`,
+  `AllOf`, `Each` and `Either` too. It can also return a `std::string_view`.
 
 ## 0.7.1 - 2026-12-31
 
