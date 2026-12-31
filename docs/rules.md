@@ -471,7 +471,8 @@ Quantity::for_each_violation(5000, [&](auto rule) { codes.push_back(code(rule));
   `NotNull` if `T` is a class.
 - **For a number that arrives as text, use `for_each_parse_violation`.** If the text is not a
   number, the rule is `ReadsAs<T>`, and no other rule runs. It is `FitsIn` if `T` cannot hold
-  the number, or `ReadsAs` again for a floating-point `T`:
+  the number, or `ReadsAs` again for a floating-point `T`. For a null `const char*` it is
+  `NotNull`:
 
   ```cpp
   template <typename T, int Base>

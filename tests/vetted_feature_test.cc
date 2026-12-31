@@ -1193,6 +1193,13 @@ static_assert(tokyo8.size() == 6 && !decltype(tokyo8)::try_from(u8"\u6771\u4eac\
 static_assert(RuleFor<StartsWith<"a">, std::u8string> && RuleFor<StartsWith<"a">, const char8_t*> && RuleFor<Utf8, const char8_t*>);
 static_assert(!RuleFor<StartsWith<"a">, std::u16string> && !RuleFor<StartsWith<"a">, std::vector<char8_t>> && !RuleFor<StartsWith<"a">, char8_t>);
 
+inline constexpr const char8_t* units8[] = {u8"\u00b0C", u8"\u00b0F"};
+inline constexpr const char8_t* no_unit8[] = {nullptr};
+inline Validated<const char8_t*, NotNull> site_pointer{u8"https://"};
+inline std::atomic<const char8_t*> site_atomic{u8"https://"};
+struct Name8 : Validated<std::u8string, NonEmpty> { using Validated::Validated; };
+struct Password8 : Validated<std::u8string, Secret> { using Validated::Validated; };
+
 // Says that it converts to anything, as a JSON value does. It is not text.
 struct Anything {
     template <typename T>
@@ -1203,6 +1210,7 @@ constexpr bool is_nothing(const Anything&) { return false; }
 
 // `passes` takes everything that a std::string_view takes.
 struct Changing { operator std::string_view() { return "abc"; } };   // not const
+inline Changing changes;
 static_assert(RuleFor<StartsWith<"ab">, Changing> && RuleFor<StartsWith<"ab">, char*> && !RuleFor<StartsWith<"ab">, std::wstring>);
 
 // So also the braces of one, as in the rule of a program for its own packet.
@@ -1249,6 +1257,12 @@ void test_u8string() {
     CHECK(Validated<Anything, Satisfies<is_nothing, "something">>::violation(Anything{}) == "value: expected something");
     CHECK(Validated<std::u8string, InVar<cities8>>::violation(u8"Rome") == "value \"Rome\": expected one of {\"Oslo\" \"Z\u00fcrich\"}");
     CHECK(Validated<std::u8string, Secret, NonEmpty, CharactersAtMost<2>>::violation(u8"abc") == "value: expected <= 2 characters");
+    using Unit = Validated<std::u8string, InVar<units8>>;
+    CHECK(Unit::violation(u8"K") == "value \"K\": expected one of {\"\u00b0C\" \"\u00b0F\"}" && InVar<no_unit8>::requirement() == "one of {null}");
+    CHECK(StartsWithVar<site_pointer>::passes(u8"https://a") && !StartsWithVar<site_atomic>::passes("http://a") && StartsWithVar<site_atomic>::requirement() == "starting with \"https://\"");
+    CHECK(StartsWithVar<changes>::passes("abcd") && EndsWithVar<changes>::requirement() == "ending with \"abc\"");
+    CHECK(Hostname::passes(Name8{u8"a.b"}) && Validated<std::vector<Name8>, Each<Hostname>>::violation({Name8{u8"a b"}}) == "element 0: value \"a b\": expected a hostname");
+    CHECK(Validated<Password8, Hostname>::violation(Password8{u8"a b"}) == "value: expected a hostname");
     using Cities = Validated<std::vector<City>, Each<CharactersAtMost<4>>, Unique>;
     CHECK(Cities::violation({City{u8"Oslo"}, City{u8"Bergen"}}) == "element 1: value \"Bergen\": expected <= 4 characters");
     CHECK((Validated<const char8_t*, NotNull, CharactersAtLeast<3>>::try_from(u8"ann")));

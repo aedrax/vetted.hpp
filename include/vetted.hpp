@@ -333,12 +333,13 @@ concept text = std::is_convertible_v<const V&, std::string_view> && !std::is_poi
                !std::is_null_pointer_v<V>;
 
 // Text of char8_t: a std::u8string, a std::u8string_view, a const char8_t*, and a Validated
-// with one of these. This looks at the type too, because some classes, such as a JSON value,
-// say that they convert to everything.
+// with a string, or a struct that inherits from that. This looks at the type too, because some
+// classes, such as a JSON value, say that they convert to everything.
 #if defined(__cpp_char8_t)
 template <typename V>
 concept char8_text =
     (requires { requires std::is_same_v<typename held<V>::type::value_type, char8_t>; } ||
+     requires { requires std::is_same_v<typename V::value_type::value_type, char8_t>; } ||
      std::is_same_v<std::remove_cv_t<std::remove_pointer_t<std::decay_t<typename held<V>::type>>>, char8_t>) &&
     std::is_convertible_v<const V&, std::u8string_view>;
 #else
@@ -394,9 +395,15 @@ inline constexpr bool known<utf8_text> = true;
 
 // Calls f with the text of v, as a std::string_view. A function that returned the view would
 // be wrong: v can convert to an object that owns the text, and that lives only until f returns.
+// A V is const, or not if its conversion is not const.
 template <typename V>
-constexpr auto with_text(const V& v, auto f) {
-    if constexpr (char8_text<V>) return f(utf8_text(v));
+constexpr auto with_text(V& v, auto f) {
+    if constexpr (char8_text<std::remove_const_t<V>>) return f(utf8_text(v));
+#if defined(__cpp_char8_t)
+    // What converts to a const char8_t*, as a std::string_view takes what converts to a const char*.
+    else if constexpr (!std::is_constructible_v<std::string_view, V&> && std::is_convertible_v<V&, const char8_t*>)
+        return f(utf8_text(static_cast<const char8_t*>(v)));
+#endif
     else return f(std::string_view(v));
 }
 
@@ -506,6 +513,8 @@ std::string to_text(const V& v) {
     } else if constexpr (std::is_convertible_v<const V&, const char*>) {
         const char* const p = v;
         return p == nullptr ? "null" : to_text(std::string_view(p));
+    } else if constexpr (char8_text<V>) {   // a const char8_t*
+        return v == nullptr ? "null" : with_text(v, [](std::string_view s) { return quoted(s); });
     } else if constexpr (std::is_enum_v<V>) {
         return std::to_string(static_cast<std::underlying_type_t<V>>(v));
     } else if constexpr (duration<V>) {
@@ -3095,8 +3104,8 @@ namespace detail {
 
 // The text of a variable in a message.
 template <typename V>
-std::string quoted_variable(const V& v) {
-    if constexpr (has_secret<V>) return "(secret)";
+std::string quoted_variable(V& v) {
+    if constexpr (has_secret<std::remove_const_t<V>>) return "(secret)";
     else return with_text(v, [](std::string_view s) { return quoted(s); });
 }
 
