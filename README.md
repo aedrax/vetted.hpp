@@ -168,9 +168,9 @@ The result is the only sign of a failure, so the compiler warns about a line suc
 as `Quantity::try_from(raw);`, which checks nothing. `Quantity{raw};` on a line of
 its own throws.
 
-`parse` works for each number type that `std::from_chars` reads. The whole text
-must be the number: `" 250"`, `"+250"` and `"250 items"` fail. For a `double`,
-libc++ needs version 20.
+`parse` works for each number type that `std::from_chars` reads, and for an `enum
+class` over one. The whole text must be the number: `" 250"`, `"+250"` and
+`"250 items"` fail. For a `double`, libc++ needs version 20.
 
 A null `const char*` fails like any other bad value, so
 `Port::parse(std::getenv("PORT"))` and `Name::try_from(std::getenv("USER"))` are
@@ -214,6 +214,7 @@ using KnownCarrier = Validated<Carrier, In<Carrier::post, Carrier::courier>>;
 
 auto carrier = KnownCarrier::try_from(257);   // nullopt. A cast makes Carrier::post of it.
 auto reason  = KnownCarrier::violation(7);    // "value 7: expected one of {1 2}"
+auto parsed  = KnownCarrier::parse("2");      // a number. The library does not know the name "courier".
 ```
 
 The message is safe to log. In text, control characters, line separators and the

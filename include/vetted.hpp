@@ -496,27 +496,47 @@ void takes_validated(const Validated<T, Rules...>&);
 
 
 
+// An enum with a fixed underlying type, such as an enum class. The braces do not allow an
+// enum without one: there, a cast of a number that is too large is undefined behavior.
+template <typename T>
+concept fixed_enum = std::is_enum_v<T> && requires { T{0}; };
+
+// The number that `parse` reads for a T: a T, or the underlying type of an enum.
+template <typename T>
+struct number_for {
+    using type = T;
+};
+template <fixed_enum T>
+struct number_for<T> {
+    using type = std::underlying_type_t<T>;
+};
+
 // A number type that std::from_chars can read. Not char or bool, because the
 // text for one of those is not clearly a number.
+template <typename N>
+concept readable = std::is_arithmetic_v<N> && !std::same_as<N, bool> && !std::same_as<N, char> &&
+                   requires(const char* p, N& n) { std::from_chars(p, p, n); };
 template <typename T>
-concept parsable = std::is_arithmetic_v<T> && !std::same_as<T, bool> && !std::same_as<T, char> &&
-                   requires(const char* p, T& v) { std::from_chars(p, p, v); };
+concept parsable = readable<typename number_for<T>::type>;
 
 // Reads a number. The whole text must be the number.
 template <parsable T>
 constexpr std::errc read_number(std::string_view text, T& v) {
+    typename number_for<T>::type n{};
     const char* const end = text.data() + text.size();
-    const auto [stop, error] = std::from_chars(text.data(), end, v);
+    const auto [stop, error] = std::from_chars(text.data(), end, n);
+    v = static_cast<T>(n);
     return stop == end ? error : std::errc::invalid_argument;
 }
 
 // What read_number expected, for the message.
 template <parsable T>
 std::string number_requirement(std::errc error) {
+    using N = typename number_for<T>::type;
     const bool too_large = error == std::errc::result_out_of_range;
-    if constexpr (std::is_integral_v<T>) {
-        if (too_large) return FitsIn<T>::requirement();
-        return std::is_signed_v<T> ? "a whole number" : "a whole number >= 0";
+    if constexpr (std::is_integral_v<N>) {
+        if (too_large) return FitsIn<N>::requirement();
+        return std::is_signed_v<N> ? "a whole number" : "a whole number >= 0";
     } else {
         return too_large ? "a number that its type can hold" : "a number";
     }
@@ -553,11 +573,9 @@ concept c_string = std::is_class_v<T> && std::is_pointer_v<U> && is_character<st
 template <typename T>
 concept any_text = text<T> || requires { typename T::traits_type; typename T::value_type; };
 
-// An integer, when T is an enum with a fixed underlying type, such as an enum class.
-// The braces do not allow an enum without one: there, a cast of a number that is too
-// large is undefined behavior.
+// An integer, when T is an enum class.
 template <typename U, typename T>
-concept enum_number = std::is_enum_v<T> && std::integral<U> && !std::same_as<U, bool> && requires { T{0}; };
+concept enum_number = fixed_enum<T> && std::integral<U> && !std::same_as<U, bool>;
 
 // What becomes a T after one rule of its own, and the rule: a number must be
 // representable in T, or in the underlying type of an enum. A C string must not be null.

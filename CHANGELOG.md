@@ -9,6 +9,11 @@ next version.
 
 ## Unreleased
 
+### Added
+
+- `parse`, `parse_violation` and `parse_check` read the number of an `enum class`:
+  `KnownCarrier::parse("2")`.
+
 ### Fixed
 
 - A message shows a `std::float16_t` and the other types in `<stdfloat>`:

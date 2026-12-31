@@ -181,6 +181,11 @@ constexpr bool takes_raw = std::is_constructible_v<V, U> && requires(const U& u)
 static_assert(takes_raw<KnownCarrier, Carrier> && takes_raw<KnownCarrier, char> && !takes_raw<KnownCarrier, bool> && !takes_raw<KnownCarrier, double>);
 static_assert(!takes_raw<KnownCarrier, Weekday> && !takes_raw<KnownCarrier, const char*> && !takes_raw<Any<NoFixedType>, int>);
 static_assert(!std::is_convertible_v<int, KnownCarrier>);   // explicit, as for each raw value
+enum class OnOff : bool { off, on };
+enum class Letter : char { a = 'a' };
+template <typename V>
+concept Reads = requires { V::parse("1"); V::parse_violation("1"); };
+static_assert(Reads<KnownCarrier> && Reads<Any<Offset>> && !Reads<Any<OnOff>> && !Reads<Any<Letter>> && !Reads<Any<NoFixedType>>);
 
 void test_enum() {
     CHECK(KnownCarrier::violation(257) == "value 257: expected representable in an unsigned 8-bit integer");
@@ -191,8 +196,15 @@ void test_enum() {
     KnownCarrier::for_each_violation(7, [&]<typename Rule>(Rule) { visits += std::is_same_v<Rule, In<Carrier::post, Carrier::courier>>; });
     CHECK(visits == 2);
     CHECK(thrown([] { return KnownCarrier{257}; }) == "value 257: expected representable in an unsigned 8-bit integer");
+    // parse reads the number of an enum, not its name.
+    CHECK(KnownCarrier::parse("2") == Carrier::courier && !KnownCarrier::parse("3") && !KnownCarrier::parse("257") && !KnownCarrier::parse("post"));
+    CHECK(Any<Offset>::parse("-1") == Offset{-1} && Any<Weekday>::parse("1") == tuesday && !KnownCarrier::parse(static_cast<const char*>(nullptr)));
+    CHECK(KnownCarrier::parse_violation("post") == "value \"post\": expected a whole number >= 0" && KnownCarrier::parse_violation("1") == std::nullopt);
+    CHECK(KnownCarrier::parse_violation("257") == "value \"257\": expected representable in an unsigned 8-bit integer");
+    CHECK(KnownCarrier::parse_violation("7") == "value 7: expected one of {1 2}");
 #if defined(__cpp_lib_expected)
     CHECK(KnownCarrier::check(2) == Carrier::courier && KnownCarrier::check(7).error() == "value 7: expected one of {1 2}");
+    CHECK(KnownCarrier::parse_check("2") == Carrier::courier && KnownCarrier::parse_check("7").error() == "value 7: expected one of {1 2}");
 #endif
 }
 
