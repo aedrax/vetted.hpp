@@ -649,8 +649,30 @@ Yes, with `<<` and with `std::format`, as its `T` prints:
 `std::format("{:>5}", quantity)`. A type with the rule `Secret` does not
 compile with either one. Write `password.get()` if you must print it.
 
-For the {fmt} library, pass `name.get()`, or write an `fmt::formatter`. With
-`<fmt/ranges.h>` and no formatter, text prints as a list of characters.
+For the {fmt} library and spdlog, pass `name.get()`, or add this formatter. It covers every
+`Validated` type, but none with the rule `Secret`:
+
+```cpp
+#include <fmt/format.h>
+#include <vetted.hpp>
+
+template <typename T, vetted::RuleFor<T>... Rules, typename Char>
+    requires (!vetted::detail::has_secret<vetted::Validated<T, Rules...>>)
+struct fmt::formatter<vetted::Validated<T, Rules...>, Char> : fmt::formatter<T, Char> {
+    auto format(const vetted::Validated<T, Rules...>& value, auto& context) const {
+        return fmt::formatter<T, Char>::format(value.get(), context);
+    }
+};
+```
+
+If you include `<fmt/ranges.h>`, add this too. Without it, the formatter for ranges in
+{fmt} also takes a validated container or text, and the two are ambiguous:
+
+```cpp
+template <typename T, vetted::RuleFor<T>... Rules, typename Char>
+struct fmt::range_format_kind<vetted::Validated<T, Rules...>, Char>
+    : std::integral_constant<fmt::range_format, fmt::range_format::disabled> {};
+```
 
 ### Does it work with GoogleTest?
 
