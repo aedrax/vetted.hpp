@@ -342,6 +342,16 @@ using PlayerCount = Validated<int, Satisfies<solo_or_pairs, "1 or an even number
 The parameter must hold every number of the `T`. This function does not compile for
 a `double` or an `int64_t`, because C++ would cut the number before the call.
 
+It also takes a `const` member function with no parameters, or a data member. The `T` is
+the class, or a pointer to it:
+
+```cpp
+struct Order { bool paid; bool is_paid() const { return paid; } };
+
+using PaidOrder    = Validated<Order, Satisfies<&Order::is_paid, "a paid order">>;
+using PaidOrderPtr = Validated<const Order*, NotNull, Satisfies<&Order::is_paid, "a paid order">>;
+```
+
 A lambda works too, but give it a name in a header: `inline constexpr auto
 solo_or_pairs = [](int players) { ... };`. A lambda written in the `using` line
 makes a different type in each `.cc` file. Then a function that takes a

@@ -15,6 +15,11 @@ next version.
   has `->` and `*`, as with a plain `NotNull`. Before, `->` reached the pointer itself. So
   for a smart pointer, write `owner.get().use_count()` and not `owner->use_count()`.
 
+### Added
+
+- `Satisfies` takes a member function or a data member of a class:
+  `Satisfies<&Order::is_paid, "a paid order">`.
+
 ### Fixed
 
 - `violations` and `for_each_violation` read through a null pointer if the `NotNull` was

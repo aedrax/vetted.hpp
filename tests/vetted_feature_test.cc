@@ -740,6 +740,85 @@ void test_related() {
     CHECK(std::ranges::find(names, same) == names.begin() + 1);
 }
 
+// ---------------------------------------------------------------------------
+// 14. Satisfies with a member of a class
+// ---------------------------------------------------------------------------
+
+struct Paper {
+    bool signed_ = false;
+    int  pages   = 1;
+    constexpr bool is_signed() const { return signed_; }
+    constexpr bool is_short() const noexcept { return pages < 10; }
+    constexpr int  odd_pages() const { return pages % 2; }
+    bool sign() { return signed_ = true; }
+    constexpr bool has(int n) const { return pages == n; }
+    std::string title() const { return "title"; }
+};
+struct Contract : Paper {};
+
+using Signed       = Satisfies<&Paper::is_signed, "a signed paper">;
+using SignedPaper  = Validated<Paper, Signed, Satisfies<&Paper::is_short, "a short paper">>;
+using SignedMember = Satisfies<&Paper::signed_, "a signed paper">;
+
+static_assert(SignedPaper::try_from(Paper{true, 3}) && !SignedPaper::try_from(Paper{false, 3}) && !SignedPaper::try_from(Paper{true, 30}));
+static_assert(SignedPaper{Paper{true, 3}}->pages == 3);
+static_assert(RuleFor<SignedMember, Paper> && RuleFor<Signed, Contract> && RuleFor<Satisfies<&Paper::odd_pages, "x">, Paper>);
+static_assert(RuleFor<Signed, const Paper*> && RuleFor<Signed, std::unique_ptr<Contract>> && RuleFor<SignedMember, std::shared_ptr<Paper>>);
+// These are errors at the `using` line.
+static_assert(!RuleFor<Signed, int> && !RuleFor<Signed, int*> && !RuleFor<SignedMember, std::string>);
+static_assert(!RuleFor<Satisfies<&Paper::sign, "x">, Paper> && !RuleFor<Satisfies<&Paper::sign, "x">, const Paper*>);   // not const
+static_assert(!RuleFor<Satisfies<&Paper::has, "x">, Paper> && !RuleFor<Satisfies<&Paper::title, "x">, Paper>);
+
+// A class that inherits the member, and has its definition after the `using` line.
+struct Letterhead;
+template <typename T>
+using SignedLater = Validated<T, Signed, SignedMember>;
+using LaterPointer = Validated<const Letterhead*, NotNull, Signed, SignedMember>;
+using LaterOwner   = Validated<std::shared_ptr<Letterhead>, NotNull, Signed>;
+using LaterList    = Validated<std::vector<Letterhead>, Each<Signed>>;
+using Later        = SignedLater<Letterhead>;
+struct Letterhead : Paper {
+    std::vector<Validated<const Letterhead*, NotNull, Signed>> copies = {};
+    std::vector<SignedLater<Letterhead>> pages_of = {};
+};
+
+struct Parcel { double weight = 0; float height() const { return 0.5f; } };
+struct Port {   // a register of a device
+    unsigned ready = 1;
+    bool is_ready() const volatile { return ready != 0; }
+};
+
+void test_member() {
+    const Letterhead head{{true}};
+    CHECK(Later::try_from(head) && !Later::try_from(Letterhead{}) && LaterPointer::try_from(&head) && LaterPointer::violations(nullptr).size() == 1);
+    CHECK(LaterOwner::try_from(std::make_shared<Letterhead>(head)) && LaterList::violation({head, Letterhead{}}) == "element 1: value: expected a signed paper");
+    CHECK(!Validated<Parcel, Satisfies<&Parcel::weight, "a weight">>::try_from(Parcel{}) && Validated<Parcel, Satisfies<&Parcel::height, "a height">>::try_from(Parcel{}));
+    CHECK(SignedPaper::violation(Paper{}) == "value: expected a signed paper");
+    CHECK(SignedPaper::violations(Paper{false, 20}).size() == 2);
+    CHECK(Validated<Contract, SignedMember>::try_from(Contract{{true}}) && !Validated<Contract, SignedMember>::try_from(Contract{}));
+    const Paper paper{true};
+    const Paper blank;
+    volatile Port port;
+    using Device = Validated<volatile Port*, NotNull, Satisfies<&Port::ready, "a ready port">, Satisfies<&Port::is_ready, "a ready port">>;
+    CHECK(Device::try_from(&port) && !Device::try_from(nullptr));
+    port.ready = 0;
+    CHECK(Device::violations(&port).size() == 2);
+    CHECK(!Satisfies<&Port::ready, "a ready port">::passes(port) && !Satisfies<&Port::is_ready, "a ready port">::passes(port));
+    using Pointer = Validated<const Paper*, NotNull, Signed, SignedMember>;
+    CHECK(Pointer::try_from(&paper) && Pointer::violations(&blank).size() == 2 && Pointer::violations(nullptr).size() == 1);
+    using Owner = Validated<std::unique_ptr<Contract>, NotNull, Not<Signed>, Not<SignedMember>>;
+    CHECK(Owner::try_from(std::make_unique<Contract>()) && !Owner::try_from(std::make_unique<Contract>(Contract{{true}})));
+    using Papers = Validated<std::vector<Paper>, Each<AnyOf<Signed, SignedMember>>>;
+    CHECK(Papers::try_from({paper}) && Papers::violation({paper, blank}) == "element 1: value: expected a signed paper, or a signed paper");
+    using Brief = Validated<Paper, Satisfies<&Paper::is_short, "a short paper">>;
+    using Briefs = Validated<std::vector<Brief>, Each<Signed>, Each<SignedMember>>;
+    Validated<std::reference_wrapper<const Paper>, Signed, SignedMember> reference{std::cref(paper)};
+    CHECK(&reference.get().get() == &paper && !decltype(reference)::try_from(std::cref(blank)));
+    Paper draft;   // through a pointer, a member that is not const can be a rule
+    CHECK(Validated<Paper*, NotNull, Satisfies<&Paper::sign, "a paper to sign">>::try_from(&draft) && draft.signed_);
+    CHECK(Briefs::try_from({Brief{paper}}) && !Briefs::try_from({Brief{blank}}));
+}
+
 }  // namespace
 
 int main() {
@@ -763,6 +842,7 @@ int main() {
     test_extended_float();
     test_function();
     test_related();
+    test_member();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

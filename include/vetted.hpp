@@ -19,7 +19,7 @@
 //        rules about containers  NonEmpty, SizeAtMost<N>, Each<R>, Sorted, Unique, ...
 //        rules about text        StartsWith<"...">, NotBlank, Hostname, IpAddress, Url, Uuid, ...
 //        rules against a variable AtMostVar<max>, InVar<allowed>, SizeAtMostVar<n>, ...
-//        one-off rules           Satisfies<function, "text">
+//        one-off rules           Satisfies<function, "text">, Satisfies<&Order::is_paid, "text">
 //   3. Combining types          Both<A, B>, Common<A, B>, Either<A, B>
 //
 // Everything lives in namespace vetted. Requires C++20.
@@ -1848,9 +1848,17 @@ constexpr bool gets_whole = (!cuts<Rules, std::remove_cvref_t<V>> && ...);
 
 // The same for the function or the lambda of a Satisfies. Always true for a lambda with
 // an `auto` parameter: a test would compile its body here, and the body can need a type
-// that is defined later in the file.
+// that is defined later in the file. A pointer to a member must be one of V, or one of the
+// object that a V points to. Another class can inherit it, and its definition can come later.
+template <typename Class, typename Member>
+std::type_identity<Class> class_of(Member Class::*);
+template <typename V, auto Predicate>
+concept can_inherit =
+    unknown<V> && !std::is_same_v<std::remove_cv_t<std::remove_pointer_t<V>>, typename decltype(detail::class_of(Predicate))::type>;
 template <typename V, auto Predicate>
 concept fits_predicate =
+    (!std::is_member_pointer_v<decltype(Predicate)> || can_inherit<V, Predicate> ||
+     std::is_invocable_r_v<bool, decltype(Predicate), const typename held<V>::type&>) &&
     !requires { requires !decltype(detail::takes<V>(Predicate))::value; } &&
     !requires { requires !decltype(detail::takes<V>(std::declval<decltype(&std::remove_cv_t<decltype(Predicate)>::operator())>()))::value; };
 
@@ -2749,6 +2757,50 @@ struct OnlyCharsVar {
 // One-off rules
 // ---------------------------------------------------------------------------
 
+namespace detail {
+
+template <auto Member>
+constexpr bool member_of(auto& object) {
+    if constexpr (std::is_member_function_pointer_v<decltype(Member)>) {
+        return static_cast<bool>((object.*Member)());
+    } else {
+        static_assert(!std::is_array_v<std::remove_reference_t<decltype(object.*Member)>>,
+                      "The member in Satisfies is an array. That is always true. Use a lambda");
+        return static_cast<bool>(object.*Member);
+    }
+}
+template <typename V, typename Class>
+using volatile_like = std::conditional_t<std::is_volatile_v<V>, volatile Class, Class>;
+
+// Predicate(v), or the member of v that Predicate points to. This is std::invoke, but
+// <functional> adds much compile time. It makes a reference to the class of the member
+// first, because GCC can warn (-Wstrict-aliasing) about a call through a derived class.
+template <auto Predicate, typename V>
+constexpr bool satisfied(const V& v) {
+    if constexpr (!std::is_member_pointer_v<decltype(Predicate)>) {
+        return Predicate(v);
+    } else {
+        static_assert(std::is_invocable_r_v<bool, decltype(Predicate), const typename held<V>::type&>,
+                      "The member in Satisfies is not in this class, is not const, has parameters, or does not give a bool");
+        using Class = typename decltype(detail::class_of(Predicate))::type;
+        if constexpr (std::is_convertible_v<const V*, const volatile Class*>) {
+            return member_of<Predicate>(static_cast<const volatile_like<V, Class>&>(v));
+        } else if constexpr (is_validated<V> || !requires { *v; }) {
+            return satisfied<Predicate>(v.get());   // or a std::reference_wrapper
+        } else {
+            // Not an optional: it can be empty, and no rule before this one can stop there.
+            static_assert(requires { v != nullptr; } && !requires { v.has_value(); },
+                          "The member in Satisfies needs the class, or a pointer to it. For a std::optional, use a lambda");
+            using Object = std::remove_reference_t<decltype(*v)>;
+            constexpr bool writes = std::is_lvalue_reference_v<decltype(*v)> && !std::is_const_v<Object>;
+            volatile_like<Object, std::conditional_t<writes, Class, const Class>>& object = *v;
+            return member_of<Predicate>(object);
+        }
+    }
+}
+
+}  // namespace detail
+
 // Satisfies makes a one-off rule from a function or a lambda, with no struct to
 // write. In a header, give the function a name:
 //
@@ -2758,13 +2810,17 @@ struct OnlyCharsVar {
 // The parameter must take every number of the T. This function does not compile for a
 // double, because C++ would cut 2.5 to 2 before the call.
 //
+// For a class, it also takes a const member function with no parameters, or a data member:
+// Satisfies<&Order::is_paid, "a paid order">. The T can be a pointer to the class. Put
+// NotNull first then. It cannot be a std::optional, because it can be empty.
+//
 // A lambda in the `using` line makes a different type in each .cc file, so a
 // function that takes one cannot be called from another file: "undefined
 // reference". That is a rule of C++, and this header cannot detect it.
 template <auto Predicate, fixed_string Description>
 struct Satisfies {
     static constexpr std::string_view description = Description.view();
-    static constexpr bool passes(const detail::fits_predicate<Predicate> auto& v) { return Predicate(v); }
+    static constexpr bool passes(const detail::fits_predicate<Predicate> auto& v) { return detail::satisfied<Predicate>(v); }
     static std::string requirement() { return Description.data; }
 };
 

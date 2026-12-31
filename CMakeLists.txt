@@ -150,11 +150,12 @@ if(VETTED_BUILD_TESTS)
         PASS_REGULAR_EXPRESSION "needs C..20" RESOURCE_LOCK build)
 
     # A list of double does not compile with a rule that takes an int. Neither does a
-    # double with such a rule inside another one, if the rule comes later in the file.
+    # double with such a rule inside another one, if the rule comes later in the file. And
+    # neither does a Satisfies with a member that does not fit the type.
     add_executable(vetted_cut_element_test tests/vetted_cut_element_test.cc)
     target_link_libraries(vetted_cut_element_test PRIVATE vetted::vetted)
     add_test(NAME vetted_cut_element_test COMMAND vetted_cut_element_test)
-    foreach(cut ELEMENT NOT NAMED ALL_OF ANY_OF)
+    foreach(cut ELEMENT NOT NAMED ALL_OF ANY_OF CONST CLASS OPTIONAL ARRAY)
         set(target vetted_cut_${cut}_error)
         add_library(${target} OBJECT EXCLUDE_FROM_ALL tests/vetted_cut_element_test.cc)
         target_link_libraries(${target} PRIVATE vetted::vetted)
@@ -162,7 +163,7 @@ if(VETTED_BUILD_TESTS)
         add_test(NAME ${target}
             COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target ${target})
         set_tests_properties(${target} PROPERTIES
-            PASS_REGULAR_EXPRESSION "is too small for the value" RESOURCE_LOCK build)
+            PASS_REGULAR_EXPRESSION "is too small for the value|The member in Satisfies" RESOURCE_LOCK build)
     endforeach()
 
     add_test(NAME check_version COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_version.cmake)
