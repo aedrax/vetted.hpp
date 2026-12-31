@@ -2377,6 +2377,38 @@ constexpr bool is_utf8(It it, It end) {
     return true;
 }
 
+// The number of bytes in the UTF-8 character at the start of s, which is not empty. A byte
+// that is not part of a well-formed character is one of its own.
+constexpr std::size_t character_size(std::string_view s) {
+    const auto lead = static_cast<unsigned char>(s[0]);
+    const std::size_t size = lead < 0xC0 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+    const std::string_view character = s.substr(0, size);
+    return character.size() == size && is_utf8(character.begin(), character.end()) ? size : 1;
+}
+
+constexpr bool has_character(std::string_view s, std::string_view character) {
+    while (!s.empty()) {
+        const std::size_t size = character_size(s);
+        if (s.substr(0, size) == character) return true;
+        s.remove_prefix(size);
+    }
+    return false;
+}
+
+// True if every character of s is in `allowed`. If all of those are ASCII, each byte is a
+// character. If not, a byte alone can be in `allowed` and its character not.
+constexpr bool only_characters(std::string_view s, std::string_view allowed) {
+    bool ascii = true;
+    for (char c : allowed) ascii = ascii && static_cast<unsigned char>(c) < 0x80;
+    if (ascii) return s.find_first_not_of(allowed) == std::string_view::npos;
+    while (!s.empty()) {
+        const std::size_t size = character_size(s);
+        if (!has_character(allowed, s.substr(0, size))) return false;
+        s.remove_prefix(size);
+    }
+    return true;
+}
+
 }  // namespace detail
 
 // Every character is 0x20..0x7E: no control characters, tabs or newlines,
@@ -2425,13 +2457,12 @@ struct Contains {
 };
 
 // Passes if every character is in Allowed. Combine with NonEmpty if the
-// empty string must fail.
+// empty string must fail. A character outside ASCII is more than one byte in UTF-8, and
+// must be in Allowed as a whole.
 template <fixed_string Allowed>
 struct OnlyChars {
     static constexpr std::string_view chars = Allowed.view();
-    static constexpr bool passes(std::string_view s) {
-        return s.find_first_not_of(Allowed.view()) == std::string_view::npos;
-    }
+    static constexpr bool passes(std::string_view s) { return detail::only_characters(s, Allowed.view()); }
     static std::string requirement() { return "only characters from " + detail::quoted(Allowed.view()); }
 };
 
@@ -2747,9 +2778,7 @@ struct ContainsVar {
 
 template <auto& Allowed>
 struct OnlyCharsVar {
-    static constexpr bool passes(std::string_view s) {
-        return s.find_first_not_of(std::string_view(Allowed)) == std::string_view::npos;
-    }
+    static constexpr bool passes(std::string_view s) { return detail::only_characters(s, std::string_view(Allowed)); }
     static std::string requirement() { return "only characters from " + detail::quoted_variable(Allowed); }
 };
 

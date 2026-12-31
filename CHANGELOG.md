@@ -14,6 +14,8 @@ next version.
 - A pointer with `NotNull` inside a `Named` or an `AllOf`, or in every type of an `Either`,
   has `->` and `*`, as with a plain `NotNull`. Before, `->` reached the pointer itself. So
   for a smart pointer, write `owner.get().use_count()` and not `owner->use_count()`.
+- `OnlyChars` and `OnlyCharsVar` with a character outside ASCII reject text that they
+  accepted before, because they compare whole characters now. See "Fixed".
 
 ### Added
 
@@ -28,6 +30,8 @@ next version.
   class, as with a plain `NotNull`.
 - A rule with a `requirement()` that returns a `const char*` compiles inside `Not`, `AnyOf`,
   `AllOf`, `Each` and `Either` too. It can also return a `std::string_view`.
+- `OnlyChars` and `OnlyCharsVar` with a character outside ASCII compare whole characters.
+  They compared bytes, so `OnlyChars<"é€">` accepted `Â`, and half of an `é`.
 
 ## 0.7.1 - 2026-12-31
 

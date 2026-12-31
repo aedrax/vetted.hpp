@@ -1448,6 +1448,28 @@ void test_not_null_inside() {
     CHECK(Null::violations(&empty).size() == 2 && Null::try_from(nullptr));
 }
 
+// ---------------------------------------------------------------------------
+// 23. OnlyChars compares characters, and not the bytes of a character
+// ---------------------------------------------------------------------------
+
+inline constexpr std::string_view accents = "a\u00e9\u20ac";   // the bytes 61, C3 A9 and E2 82 AC
+
+template <typename Rule>
+void test_only_characters() {
+    static_assert(Rule::passes("") && Rule::passes("a\u20ac\u00e9a") && !Rule::passes("b"));
+    static_assert(!Rule::passes("\u00c2") && !Rule::passes("a\u00ac"));                      // C3 82 and C2 AC
+    static_assert(!Rule::passes("\xC3") && !Rule::passes("\xA9\xC3") && !Rule::passes("a\xE2\x82"));   // not whole characters
+    static_assert(Rule::passes("\u00e9") && !Rule::passes("\u00e9\xA9") && !Rule::passes("\U0001F600"));
+}
+
+void test_only_chars() {
+    test_only_characters<OnlyChars<"a\u00e9\u20ac">>();
+    test_only_characters<OnlyCharsVar<accents>>();
+    CHECK(OnlyChars<"abc">::passes("cab") && !OnlyChars<"abc">::passes("cab\u00e9") && !OnlyChars<"">::passes("a") && OnlyChars<"">::passes(""));
+    static_assert(OnlyChars<"\xE9">::passes("\xE9\xE9") && !OnlyChars<"\xE9">::passes("\u00e9"));   // Latin-1 text
+    CHECK(Validated<std::string, OnlyChars<"\u00e9">>::violation("\u00a9") == "value \"\u00a9\": expected only characters from \"\u00e9\"");
+}
+
 }  // namespace
 
 int main() {
@@ -1476,6 +1498,7 @@ int main() {
     test_recursive();
     test_validated_numbers();
     test_not_null_inside();
+    test_only_chars();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
