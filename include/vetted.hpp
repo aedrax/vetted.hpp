@@ -29,7 +29,7 @@
 // and the inline namespace below has it too.
 #define VETTED_VERSION_MAJOR 0
 #define VETTED_VERSION_MINOR 7
-#define VETTED_VERSION_PATCH 0
+#define VETTED_VERSION_PATCH 1
 
 #if !defined(__cpp_concepts)
 #error "vetted.hpp needs C++20: add -std=c++20, or /std:c++20 for MSVC"
@@ -84,7 +84,7 @@ namespace vetted {
 // be in one program: yours, and one inside a library that you use. With the same
 // names, the linker keeps one of the two rules for both. In your code the name
 // is vetted::Validated.
-inline namespace v0_7_0 {
+inline namespace v0_7_1 {
 
 // ============================================================================
 // Validated<T, Rules...>
@@ -2850,7 +2850,7 @@ using Common = typename detail::common_of<First, More...>::type;
 template <typename First, typename... More>
 using Either = typename detail::either<First, More...>::type;
 
-}  // namespace v0_7_0
+}  // namespace v0_7_1
 }  // namespace vetted
 
 // ============================================================================

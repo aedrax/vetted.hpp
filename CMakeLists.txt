@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 
 # The header, README.md and CHANGELOG.md give this version too. The test
 # check_version compares them.
-project(vetted VERSION 0.7.0 LANGUAGES CXX)
+project(vetted VERSION 0.7.1 LANGUAGES CXX)
 
 # ---------------------------------------------------------------------------
 # The library: one header, nothing to compile.

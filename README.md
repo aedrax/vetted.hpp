@@ -76,7 +76,7 @@ nothing else has to go with it. Or add it with CMake:
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(vetted GIT_REPOSITORY https://github.com/aedrax/vetted.hpp.git GIT_TAG v0.7.0)
+FetchContent_Declare(vetted GIT_REPOSITORY https://github.com/aedrax/vetted.hpp.git GIT_TAG v0.7.1)
 FetchContent_MakeAvailable(vetted)
 
 target_link_libraries(app PRIVATE vetted::vetted)
