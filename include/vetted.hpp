@@ -202,7 +202,9 @@ std::bool_constant<goes_to<V, std::remove_cvref_t<P>>> takes(R (F::*)(P) const);
 
 // True if Rule::passes is one function that does not take the whole V. False for a
 // template, such as passes(auto v), because its parameter has the type of the value.
-// False for a passes with overloads too: decltype(&Rule::passes) is not a type then.
+// False for a passes with overloads too: decltype(&Rule::passes) is not a type then. But
+// some compilers, such as Clang, take it as one if constraints leave only one overload.
+// A call takes that overload too, so the answer is still right.
 template <typename Rule, typename V>
 concept cuts = requires { requires !decltype(detail::takes<V>(std::declval<decltype(&Rule::passes)>()))::value; };
 

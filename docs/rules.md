@@ -24,7 +24,8 @@ does not compile for a `double`, an `int64_t` or an `unsigned`, because C++ woul
 the number before the call. The same applies to the function of a `Satisfies`. A character
 can go to a function that takes an `unsigned char`, as those in `<cctype>` do. The library
 can check this only if there is one function with one parameter, and not if `passes` has
-overloads or a default argument.
+overloads or a default argument. Some compilers, such as Clang, also check overloads if
+their `requires` clauses leave only one.
 
 A rule can take parameters. Give each parameter as a `static constexpr`
 member, so code can read it (see [Reading the rules of a type](#reading-the-rules-of-a-type)):
