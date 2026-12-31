@@ -24,9 +24,13 @@ the changes up to the next version.
 - A validated `std::wstring`, `std::u8string` or other string converts to its view, as a
   `std::string` does. If a function has an overload for `const std::wstring&` and one for
   `std::wstring_view`, the call is now ambiguous. Pass `title.get()`.
-- `passes` of a text rule takes a type of the header that every text converts to, and not a
-  `std::string_view`. So a `bool (*)(std::string_view)` cannot point to `Hostname::passes`. Use
-  a `std::function` or a lambda.
+- `passes` of a text rule takes a type of the header, and not a `std::string_view`. So a
+  `bool (*)(std::string_view)` cannot point to `Hostname::passes`. Use a `std::function` or a
+  lambda.
+- A text rule cannot read a class of your own that converts to every type, or one that converts
+  to a view that owns its text. The first is an error. For the second, the rule reads text that
+  is gone, and no compiler warns. Give the rule a `std::string`. A class with an
+  `operator std::string_view` works as before.
 - Clang 20 and later warn if you make a validated `std::string_view` or `std::span` from a
   temporary `std::string` or list and keep it: `auto title = Title::try_from(load());`. It
   refers to text that is gone. A type with a `std::string` owns its text.

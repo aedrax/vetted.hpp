@@ -356,6 +356,10 @@ class utf8_text : public std::string_view {
     static constexpr std::string_view view(std::string_view s) { return s; }
 
 public:
+    // What the braces of a std::string_view take: Hostname::passes({data, size}).
+    using std::string_view::string_view;
+    constexpr utf8_text() = default;
+
     template <typename V>
         requires std::is_convertible_v<V, std::string_view>
     constexpr utf8_text(V&& v) : std::string_view(view(std::forward<V>(v))) {}
@@ -383,6 +387,14 @@ public:
         if (std::is_constant_evaluated()) delete[] copy_;
     }
 };
+
+// Calls f with the text of v, as a std::string_view. A function that returned the view would
+// be wrong: v can convert to an object that owns the text, and that lives only until f returns.
+template <typename V>
+constexpr auto with_text(const V& v, auto f) {
+    if constexpr (char8_text<V>) return f(utf8_text(v));
+    else return f(std::string_view(v));
+}
 
 // Text that a message shows. As for `text`, not a pointer.
 template <typename V>
@@ -486,7 +498,7 @@ std::string to_text(const V& v) {
     } else if constexpr (std::is_same_v<V, char>) {
         return quoted({&v, 1}, 1, '\'');
     } else if constexpr (shown_text<V>) {
-        return quoted(utf8_text(v));
+        return with_text(v, [](std::string_view s) { return quoted(s); });
     } else if constexpr (std::is_convertible_v<const V&, const char*>) {
         const char* const p = v;
         return p == nullptr ? "null" : to_text(std::string_view(p));
@@ -522,7 +534,7 @@ std::string describe_value(const T& v) {
     } else if constexpr (detail::is_validated<T>) {
         return describe_value(v.get());
     } else if constexpr (detail::shown_text<T>) {
-        return "value " + detail::quoted(detail::utf8_text(v), detail::shown_bytes);
+        return "value " + detail::with_text(v, [](std::string_view s) { return detail::quoted(s, detail::shown_bytes); });
     } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::duration<T> || detail::date<T> ||
                          detail::formatted_float<T>) {
         return "value " + detail::to_text(v);
@@ -3068,16 +3080,11 @@ using SizeBetweenVar = AllOf<SizeAtLeastVar<Lo>, SizeAtMostVar<Hi>>;
 
 namespace detail {
 
-// The text of a variable, and the same in a message.
-template <typename V>
-constexpr auto text_of(const V& v) {
-    if constexpr (char8_text<V>) return utf8_text(v);
-    else return std::string_view(v);
-}
+// The text of a variable in a message.
 template <typename V>
 std::string quoted_variable(const V& v) {
     if constexpr (has_secret<V>) return "(secret)";
-    else return quoted(text_of(v));
+    else return with_text(v, [](std::string_view s) { return quoted(s); });
 }
 
 }  // namespace detail
@@ -3086,20 +3093,24 @@ std::string quoted_variable(const V& v) {
 // example a std::string, or a std::u8string.
 template <auto& Prefix>
 struct StartsWithVar {
-    static constexpr bool passes(const detail::utf8_text& s) { return s.starts_with(detail::text_of(Prefix)); }
+    static constexpr bool passes(const detail::utf8_text& s) {
+        return detail::with_text(Prefix, [&](std::string_view prefix) { return s.starts_with(prefix); });
+    }
     static std::string requirement() { return "starting with " + detail::quoted_variable(Prefix); }
 };
 
 template <auto& Suffix>
 struct EndsWithVar {
-    static constexpr bool passes(const detail::utf8_text& s) { return s.ends_with(detail::text_of(Suffix)); }
+    static constexpr bool passes(const detail::utf8_text& s) {
+        return detail::with_text(Suffix, [&](std::string_view suffix) { return s.ends_with(suffix); });
+    }
     static std::string requirement() { return "ending with " + detail::quoted_variable(Suffix); }
 };
 
 template <auto& Part>
 struct ContainsVar {
     static constexpr bool passes(const detail::utf8_text& s) {
-        return s.find(detail::text_of(Part)) != std::string_view::npos;
+        return detail::with_text(Part, [&](std::string_view part) { return s.find(part) != std::string_view::npos; });
     }
     static std::string requirement() { return "containing " + detail::quoted_variable(Part); }
 };
@@ -3127,7 +3138,9 @@ using CharactersBetweenVar = AllOf<CharactersAtLeastVar<Lo>, CharactersAtMostVar
 
 template <auto& Allowed>
 struct OnlyCharsVar {
-    static constexpr bool passes(const detail::utf8_text& s) { return detail::only_characters(s, detail::text_of(Allowed)); }
+    static constexpr bool passes(const detail::utf8_text& s) {
+        return detail::with_text(Allowed, [&](std::string_view allowed) { return detail::only_characters(s, allowed); });
+    }
     static std::string requirement() { return "only characters from " + detail::quoted_variable(Allowed); }
 };
 

@@ -1191,6 +1191,14 @@ constexpr bool is_nothing(const Anything&) { return false; }
 struct Changing { operator std::string_view() { return "abc"; } };   // not const
 static_assert(RuleFor<StartsWith<"ab">, Changing> && RuleFor<StartsWith<"ab">, char*> && !RuleFor<StartsWith<"ab">, std::wstring>);
 
+// So also the braces of one, as in the rule of a program for its own packet.
+struct Packet { const char* data; std::size_t size; };
+struct TextPacket {
+    static constexpr bool passes(const Packet& p) { return StartsWith<"ab">::passes({p.data, p.size}) && !NotBlank::passes({}); }
+    static std::string requirement() { return "a text packet"; }
+};
+static_assert(TextPacket::passes({"abc", 2}) && !TextPacket::passes({"abc", 1}));
+
 // Each rule gives the same answer for the same bytes.
 template <typename... Rules>
 void test_same_answer() {
@@ -1214,6 +1222,8 @@ void test_u8string() {
     char letters[] = "abc";
     const std::function<bool(std::string_view)> rule = StartsWith<"ab">::passes;
     CHECK(StartsWith<"ab">::passes(changing) && StartsWith<"ab">::passes(letters) && rule("abc") && !rule("bc"));
+    const std::string site = "example.org";
+    CHECK(Hostname::passes({site.data(), 7}) && !Hostname::passes({site.data(), 8}) && Hostname::passes({site.begin(), site.end()}) && !Hostname::passes({}));
     using City = Validated<std::u8string, Utf8, CharactersBetween<1, 6>>;
     CHECK(City::try_from(u8"Z\u00fcrich") && City::violation(u8"Gen\u00e8ves") == "value \"Gen\u00e8ves\": expected >= 1 character and <= 6 characters");
     CHECK(City::violation(u8"\x1B[2J....") == "value \"\\x1B[2J....\": expected >= 1 character and <= 6 characters");
@@ -1227,6 +1237,28 @@ void test_u8string() {
 #else
 void test_u8string() {}
 #endif
+
+// ---------------------------------------------------------------------------
+// 20. Text that is gone after its conversion
+// ---------------------------------------------------------------------------
+
+// Converts to a view that owns its text. A message and a Var rule must read the text before it is gone.
+struct OwnText : std::string_view {
+    std::unique_ptr<const std::string> text;
+    explicit OwnText(const std::string& s) : text(std::make_unique<const std::string>(s)) { static_cast<std::string_view&>(*this) = *text; }
+};
+struct MakesText {
+    std::string s;
+    operator OwnText() const { return OwnText(s); }
+};
+const MakesText made{"this-text-is-long-so-it-is-on-the-heap"};
+constexpr bool is_empty(const MakesText& text) { return text.s.empty(); }
+
+void test_short_text() {
+    CHECK(StartsWithVar<made>::passes(made.s + "!") && EndsWithVar<made>::passes("!" + made.s) && ContainsVar<made>::passes(made.s) && OnlyCharsVar<made>::passes("this-heap"));
+    CHECK(StartsWithVar<made>::requirement() == "starting with \"" + made.s + "\"");
+    CHECK((Validated<MakesText, Satisfies<is_empty, "empty">>::violation(made) == "value \"" + made.s + "\": expected empty"));
+}
 
 }  // namespace
 
@@ -1258,6 +1290,7 @@ int main() {
     test_map();
     test_parse_every();
     test_u8string();
+    test_short_text();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

@@ -189,6 +189,10 @@ auto name  = Validated<std::string, NonEmpty>::try_from(load());        // fine:
 
 Clang 20 and later warn about the first one. GCC and MSVC do not.
 
+A text rule reads a class of your own through its `operator std::string_view`. The object must
+own that text. If the conversion makes a new text, in a view that owns it, the rule reads text
+that is gone, and no compiler warns. Validate a `std::string` with that text.
+
 A `std::span<int>` also lets its own holder change the elements, through `get()`.
 Use a `std::span<const int>` if nobody has to write.
 
