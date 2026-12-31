@@ -223,7 +223,8 @@ concept cuts = requires { requires !decltype(detail::takes<V>(std::declval<declt
 // What a Rule for values of type T must provide. The check is compile-time
 // only, so it costs nothing at runtime. A struct that fails it is rejected at
 // the `using Quantity = Validated<...>` line, with a message that names the
-// missing function. Not deep inside Validated at the first call.
+// missing function (MSVC gives only the line). Not deep inside Validated at the
+// first call.
 template <typename Rule, typename T>
 concept RuleFor = requires(T v) {
     { Rule::passes(v) } -> std::convertible_to<bool>;
@@ -1033,7 +1034,7 @@ public:
     template <RuleFor<T>... Proven>
     [[nodiscard]] static constexpr std::optional<std::string> violation(const Validated<T, Proven...>& other) {
         std::optional<std::string> reason;
-        constexpr bool hide = hides<Validated<T, Proven...>>;
+        [[maybe_unused]] constexpr bool hide = hides<Validated<T, Proven...>>;
         static_cast<void>(((!one_of<Rules, Proven...> && fails<Rules, hide>(other.get(), reason)) || ...));
         return reason;
     }

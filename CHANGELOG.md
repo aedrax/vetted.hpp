@@ -27,6 +27,8 @@ next version.
 - Without C++20, the first error says so: `vetted.hpp needs C++20`. Before, there were
   hundreds of errors, and none said that. MSVC uses C++14 if you do not add a flag.
 - The error for the rule `Finite` with fast math also gives the flag for MSVC.
+- GCC gives no warning (`-Wunused-but-set-variable`) for a type without rules that takes a
+  type with some: `Validated<int>::violation(quantity)`.
 
 ## 0.7.0 - 2026-12-29
 

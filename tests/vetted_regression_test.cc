@@ -1251,6 +1251,9 @@ struct IsPrime {
     static std::string requirement() { return "a prime"; }
 };
 
+// GCC gave a warning for this in a type without rules: a variable that is not used.
+static_assert(!Validated<int>::violation(Validated<int, Positive>{5}));
+
 // A rule with a requirement() that returns `auto`, and a type that comes later.
 template <typename Table>
 struct KnownId {
