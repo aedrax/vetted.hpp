@@ -22,6 +22,10 @@ the raw integer. A `constexpr Quantity` is checked at build time and emits no
 code. The `requirement()` strings run only when a check fails. The success
 path never touches them.
 
+With MSVC, a function that returns a `Quantity` returns it in memory, and not in a
+register, because the type has a constructor. That is one store and one load, and none if
+the compiler inlines the call. An argument is in a register there too.
+
 A correctly predicted branch is almost free on a modern CPU, so the gain per
 call is small. It adds up in deep call chains and hot loops, not in code that
 runs once. If the old code already validated only at the boundary, there is

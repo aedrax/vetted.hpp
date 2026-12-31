@@ -707,7 +707,7 @@ tests build one file with `-fno-exceptions` to keep this true.
 | GCC | 11 or later |
 | Clang | 18 or later |
 | Apple Clang | Xcode 26 |
-| MSVC | Visual Studio 2022 17.6 or later |
+| MSVC | Visual Studio 2022 17.6 or later. Its `clang-cl` works too. |
 
 CI runs the tests with all four, in C++20 and in C++23. Clang 16 and 17 work too, but
 they do not take a floating-point number as a template argument. So `AtMost<2.5>` does
