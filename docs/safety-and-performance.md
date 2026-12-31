@@ -72,7 +72,8 @@ or a `double`. A plain conversion to `int16_t` turns 65537 into 1, and 1
 passes every `Quantity` rule. So when `T` is an integer, the constructor,
 `try_from`, `check` and `violation` run `FitsIn<T>` on a number of another
 type before they convert it. A constant that is not representable fails the
-build, with `rule_violated<FitsIn<short>>` in the error.
+build. The error of Clang has `rule_violated<FitsIn<short>>` in it, and the error of GCC 12
+and later has `Rule = FitsIn<short int>`.
 
 This covers integers, floating-point numbers, unscoped enums, and types that
 convert to a number, such as `std::atomic<int>` and a `Validated` with another

@@ -610,7 +610,8 @@ void on_change(const Callback& callback) { callback.get()(5); }   // never empty
 ```
 
 `callback(5)` does not compile. If it did, `std::function<void(int)> f{callback}` would
-hold a `Callback` that holds the function, and not a copy of the function.
+hold a `Callback` that holds the function, and not a copy of the function. For a pointer to a
+function, `callback(5)` compiles, but not with GCC 11 and 12. `callback.get()(5)` always does.
 
 ### Does it copy or move the value in?
 

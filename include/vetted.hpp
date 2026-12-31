@@ -258,10 +258,11 @@ concept RuleFor = requires(T v) {
 } && !detail::cuts<Rule, T>;
 
 // Deliberately NOT constexpr. Calling it during constant evaluation is a
-// compile error, and clang/gcc print the template argument in the diagnostic,
+// compile error, and Clang prints the template argument in the diagnostic,
 // so the build fails with a message like:
 //     "non-constexpr function 'rule_violated<AtMost<1000>>' cannot be used
 //      in a constant expression"
+// GCC 12 and later name the rule in another way: "with Rule = AtMost<1000>".
 template <typename Rule>
 void rule_violated() {}
 

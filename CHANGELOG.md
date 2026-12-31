@@ -24,7 +24,8 @@ the changes up to the next version.
 - A validated `std::wstring`, `std::u8string` or other string converts to its view, as a
   `std::string` does. So two things are now errors, as they are for a `std::string`. A call is
   ambiguous if one overload takes the string, or a validated one, and another one takes the view,
-  a validated view or a `std::optional` of a view: pass `title.get()`. And a string does not take
+  a validated view or a `std::optional` of a view: pass `title.get()`. If both overloads take a
+  validated type, name the one that you want: `show(Title{title})`. And a string does not take
   the value in braces: write `return title;` and not `return {title};`.
 - `passes` of a text rule takes a type of the header, and not a `std::string_view`. So a
   `bool (*)(std::string_view)` cannot point to `Hostname::passes`. Use a `std::function` or a
@@ -33,6 +34,9 @@ the changes up to the next version.
   to a view that owns its text. The first is usually an error. For the second, the rule reads
   text that is gone, and no compiler warns. Give the rule a `std::string`. A class with an
   `operator std::string_view` works as before.
+- `try_from` does not compile with a rule that can change the value, such as one with
+  `passes(std::string& text)`. The constructor did not before either. The rule could change the
+  value after the other rules had run: write `passes(const std::string& text)`.
 - Clang 20 and later warn if you make a validated `std::string_view` or `std::span` from a
   temporary `std::string` or list and keep it: `auto title = Title::try_from(load());`. It
   refers to text that is gone. A type with a `std::string` owns its text.
@@ -80,9 +84,6 @@ the changes up to the next version.
   a rule passes a `char` to a function that takes an `unsigned char`, as those in `<cctype>` do,
   or a `float` to one that takes a `double`.
 - `FitsInBitsVar` takes a variable that is a `Validated` or an enum. The other `Var` rules did.
-- `try_from` does not compile with a rule that can change the value:
-  `passes(std::string& text)`. It let the rule do that after the rules before it had run. The
-  constructor did not compile before either.
 
 ## 0.7.1 - 2026-12-31
 

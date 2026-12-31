@@ -215,7 +215,7 @@ URL fails the build:
 
 ```cpp
 constexpr ServerAddress loopback{"::1"};      // fine
-constexpr ServerAddress oops{"2001:db8:::1"}; // error: rule_violated<AnyOf<Ipv4Address, Ipv6Address>>
+constexpr ServerAddress oops{"2001:db8:::1"}; // error, with AnyOf<Ipv4Address, Ipv6Address> in it
 ```
 
 `Hostname`, `Ipv4Address`, `Ipv6Address`, `EmailAddress`, `Url`, `MacAddress`
@@ -538,8 +538,8 @@ well-formed UTF-8. Text over 100 bytes is cut, and its size follows:
 not show the value, and neither do the messages of a type that a value of it
 converts to. `<<` and `std::format` do not compile for it. `get()` gives the
 value. It hides the value and not the rules, so put a rule that holds a secret
-in `Named`: `Named<InVar<api_keys>, "a known key">`. A limit, a text or a list whose own
-type has `Secret` prints as `(secret)`. All this applies to a type whose `T` is such a
+in `Named`: `Named<InVar<api_keys>, "a known key">`. A limit, a text or an element of a list
+whose own type has `Secret` prints as `(secret)`. All this applies to a type whose `T` is such a
 type too, and to a struct that inherits from one. The base must be public, and the only
 `Validated` base of the struct. A conversion of its own must be `const`.
 
@@ -566,10 +566,10 @@ Inside `AllOf`, `AnyOf`, `Not` or `Named`, the message is about the whole contai
 
 The values in a rule print the same way: `one of {0 2}` for
 `In<Color::kRed, Color::kBlue>`, and `one of {"debug" "info"}` for an `InVar`
-over a container of strings. Use `Named` to give the names of an enum:
-`Named<In<Color::kRed, Color::kBlue>, "red or blue">`. A limit of a class of your own
-prints with its `describe_value`. Without one, the message says `<= (no text)`, so use
-`Named` there too.
+over a container of strings. Use `Named` to give the names of an enum, also if it has a
+`describe_value`: `Named<In<Color::kRed, Color::kBlue>, "red or blue">`. A limit of a class
+of your own prints with its `describe_value`. Without one, the message says
+`<= (no text)`, so use `Named` there too.
 
 A floating-point value prints with `std::format("{}", v)` when the standard
 library defines `__cpp_lib_format`: `0.1` prints as `0.1`, and `1e9` as
