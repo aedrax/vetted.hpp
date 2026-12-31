@@ -36,6 +36,9 @@
 #endif
 #define check(condition) do { if (!(condition)) return 2; } while (0)
 
+// Local names in the header. MSVC warns about each global one, if the header lets it.
+[[maybe_unused]] constexpr int ch = 1, found = 1, limit = 1, mark = 1, separator = 1;
+
 #include <vetted.hpp>
 
 using namespace vetted;
@@ -48,6 +51,8 @@ static_assert(AtLeast<1>::min == 1 && AtMost<9>::max == 9);
 int main() {
     using Count = Validated<int, Positive>;
     check(Count::parse("5"));
+    using Host = Validated<std::string_view, Hostname, NotBlank, NotInText<"a", "b">>;
+    check(Host::try_from("a.com") && Host::violation("a"));
 #if defined(__cpp_lib_expected)
     check((Count::check)(5) && !(Count::check)(0) && !Count::parse_check("0"));
 #endif

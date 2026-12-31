@@ -72,6 +72,12 @@
 #define VETTED_LIFETIMEBOUND
 #endif
 
+// MSVC with /W4 warns about a local name in this file if you have a global one like it.
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4459)
+#endif
+
 namespace vetted {
 
 // The version is in the name of every type, so two versions of this header can
@@ -2868,6 +2874,10 @@ struct std::formatter<vetted::Validated<T, Rules...>, Char> : std::formatter<T, 
         return std::formatter<T, Char>::format(v.get(), context);
     }
 };
+#endif
+
+#if defined(_MSC_VER)
+#pragma warning(pop)
 #endif
 
 // ============================================================================
