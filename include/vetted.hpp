@@ -416,9 +416,9 @@ std::string to_text(const V& v) {
         return std::format("{}", v);
 #endif
     } else {
-        const std::string text = describe_value(v);
-        if (text == "value") return "(no text)";
-        return text.starts_with("value ") ? text.substr(6) : text;
+        const std::string message = describe_value(v);
+        if (message == "value") return "(no text)";
+        return message.starts_with("value ") ? message.substr(6) : message;
     }
 }
 
@@ -607,11 +607,11 @@ concept validated_text =
 template <validated_text U>
 constexpr auto text_in(const U& u) {
     if constexpr (std::convertible_to<const U&, std::string_view>) {
-        const std::string_view text = u;
-        return text;
+        const std::string_view view = u;
+        return view;
     } else if constexpr (std::convertible_to<const U&, const char*>) {
-        const char* text = u;
-        return text;
+        const char* pointer = u;
+        return pointer;
     } else {
         return u.get();
     }
@@ -1423,9 +1423,9 @@ template <std::integral I, std::floating_point F>
 constexpr numbers<F> comparable(I i, F f) {
     if constexpr (std::numeric_limits<I>::digits > std::numeric_limits<F>::digits) {
         constexpr I exact = I{1} << std::numeric_limits<F>::digits;   // an F holds each integer up to this one
-        bool fits = i <= exact;
-        if constexpr (std::is_signed_v<I>) fits = fits && i >= -exact;
-        if (!fits) {
+        bool in_range = i <= exact;
+        if constexpr (std::is_signed_v<I>) in_range = in_range && i >= -exact;
+        if (!in_range) {
             // Compare with the whole part of f, as an integer. `end` is one more than
             // the largest I. It is a power of two, so it is exact.
             using D = std::common_type_t<F, double>;

@@ -12,7 +12,7 @@ next version.
 ### Fixed
 
 - The header compiles with MSVC. 0.6.1 and 0.7.0 did not: MSVC gave the error C2888.
-  It gives no warning with `/W4` either.
+  It gives no warning with `/W4` either, from Visual Studio 2022 17.6 on.
 - GCC 16 gives no warning (`-Wsfinae-incomplete`) for a rule that comes later in the file
   than a type with it inside another rule: `Not<IsPrime>`.
 
