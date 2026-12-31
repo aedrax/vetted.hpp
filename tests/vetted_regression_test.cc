@@ -1074,6 +1074,17 @@ static_assert(fit<std::vector<uint8_t>, Each<Satisfies<is_letter, "a letter">>>)
 #if defined(__cpp_char8_t)
 static_assert(fit<std::u8string, Each<Satisfies<is_letter, "a letter">>>);
 #endif
+// A rule with overloads is not checked, because C++ can choose another one than the check.
+struct AboveLimit {
+    static constexpr bool passes(int n) { return n > 0; }
+    static constexpr bool passes(int64_t n, int64_t least = 0) { return n > least; }
+    constexpr bool operator()(int n) const { return n > 0; }
+    constexpr bool operator()(int64_t n, int64_t least = 0) const { return n > least; }
+    static std::string requirement() { return "above the limit"; }
+};
+static_assert(fit<int64_t, AboveLimit> && fit<int64_t, Named<AboveLimit, "above">> && fit<int64_t, Satisfies<AboveLimit{}, "above">>);
+static_assert(Validated<int64_t, AboveLimit, Not<Not<AboveLimit>>, Satisfies<AboveLimit{}, "above">>::try_from(4294967296) &&
+              !Validated<int64_t, AboveLimit>::try_from(-4294967295) && !Validated<int64_t, Satisfies<AboveLimit{}, "above">>::try_from(-4294967295));
 static_assert(!fit<int, IsWord> && !fit<std::vector<int>, Each<IsWord>> && !fit<char, Satisfies<[](bool b) { return b; }, "true">>);
 enum LargeId : int64_t {};
 enum Paint { white, black };   // GCC and Clang store it as an unsigned, but an int has each one

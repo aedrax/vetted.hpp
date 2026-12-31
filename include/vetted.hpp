@@ -202,8 +202,9 @@ std::bool_constant<goes_to<V, std::remove_cvref_t<P>>> takes(R (F::*)(P) const);
 
 // True if Rule::passes is one function that does not take the whole V. False for a
 // template, such as passes(auto v), because its parameter has the type of the value.
+// False for a passes with overloads too: decltype(&Rule::passes) is not a type then.
 template <typename Rule, typename V>
-concept cuts = requires { requires !decltype(detail::takes<V>(&Rule::passes))::value; };
+concept cuts = requires { requires !decltype(detail::takes<V>(std::declval<decltype(&Rule::passes)>()))::value; };
 
 }  // namespace detail
 
@@ -1775,7 +1776,7 @@ constexpr bool gets_whole = (!cuts<Rules, std::remove_cvref_t<V>> && ...);
 template <typename V, auto Predicate>
 concept fits_predicate =
     !requires { requires !decltype(detail::takes<V>(Predicate))::value; } &&
-    !requires { requires !decltype(detail::takes<V>(&std::remove_cv_t<decltype(Predicate)>::operator()))::value; };
+    !requires { requires !decltype(detail::takes<V>(std::declval<decltype(&std::remove_cv_t<decltype(Predicate)>::operator())>()))::value; };
 
 // The word that joins the parts of a rule in its message.
 enum class joined_by { nothing, and_, or_ };
