@@ -475,10 +475,13 @@ std::string requirement_of() {
 }
 
 // The message for a value that fails Rule. A rule can make the whole message
-// from the value, with a function `failure`. Each does, to say which element.
+// from the value, with a function `failure`. Each, Sorted and Unique do, to say which element.
+// The last two also take the Rule: one that inherits from them has its own text.
 template <typename Rule, bool Hide>
 std::string failure(const auto& v) {
-    if constexpr (requires { Rule::template failure<Hide>(v); }) {
+    if constexpr (requires { Rule::template failure<Hide, Rule>(v); }) {
+        return Rule::template failure<Hide, Rule>(v);
+    } else if constexpr (requires { Rule::template failure<Hide>(v); }) {
         return Rule::template failure<Hide>(v);
     } else {
         return (Hide ? "value" : describe_value(v)) + ": expected " + requirement_of<Rule>();
@@ -2112,36 +2115,87 @@ struct Each {
     }
 };
 
-// Ascending, equal neighbors allowed. Add Unique for strictly ascending.
-// A hand-written loop, because <algorithm> alone would be a third of the
-// compile time of this header. NaN is not less than any number, so a list with one
-// can pass: put Each<Finite> first.
-struct Sorted {
-    static constexpr bool passes(const detail::has_elements auto& c) {
-        auto it = std::begin(c);
-        if (it == std::end(c)) return true;
-        for (auto prev = it++; it != std::end(c); prev = it++) {
-            if (*it < *prev) return false;
-        }
-        return true;
+namespace detail {
+
+// Both functions below give the position of an element, and not an iterator. So an iterator
+// needs only a copy, a ++, a * and a != with the end, which can have another type.
+inline constexpr std::size_t no_element = static_cast<std::size_t>(-1);
+
+// The first element that is less than the one before it. A hand-written loop,
+// because <algorithm> alone would be a third of the compile time of this header.
+// It reads the list one time, because a stream gives each element only once.
+constexpr std::size_t first_unsorted(const auto& c) {
+    auto it = std::begin(c);
+    if (!(it != std::end(c))) return no_element;
+    for (std::size_t index = 1;; ++index) {
+        auto previous = it;
+        ++it;
+        if (!(it != std::end(c))) return no_element;
+        if (*it < *previous) return index;
     }
+}
+
+// True for a number and for text: if a is less than b, and b than c, then a is not equal
+// to c. The operators of another class can say something else.
+template <typename V>
+constexpr bool has_order = std::is_arithmetic_v<bare_type<V>> || is_string<bare_type<V>> || std::is_same_v<bare_type<V>, std::string_view>;
+
+// The first element that is equal to one before it. If an element is more than all the
+// ones before it, there is no need to look at them.
+constexpr std::size_t first_repeated(const auto& c) {
+    auto it = std::begin(c);
+    if (!(it != std::end(c))) return no_element;
+    [[maybe_unused]] auto most = it;
+    std::size_t index = 1;
+    for (++it; it != std::end(c); ++it, void(++index)) {
+        if constexpr (has_order<decltype(*it)> && std::is_copy_assignable_v<decltype(it)>) {
+            if (*most < *it && *it > *most) {   // both, because at compile time MSVC says that 1 < NaN
+                most = it;
+                continue;
+            }
+        }
+        auto earlier = std::begin(c);
+        for (std::size_t i = 0; i < index; ++i, void(++earlier)) {
+            if (*earlier == *it) return index;
+        }
+    }
+    return no_element;
+}
+
+// "element 2: value 50: expected sorted". The first element is 0.
+template <typename Rule, bool Hide>
+std::string element_failure(const auto& c, std::size_t index) {
+    auto it = std::begin(c);
+    for (std::size_t i = 0; i < index && it != std::end(c); ++i) ++it;
+    // None, if another thread changed the list after the check, or if the list is a stream.
+    if (index == no_element || !(it != std::end(c))) return "value: expected " + Rule::requirement();
+    return "element " + std::to_string(index) + ": " + (Hide ? "value" : describe_value(*it)) + ": expected " + Rule::requirement();
+}
+
+}  // namespace detail
+
+// Ascending, equal neighbors allowed. Add Unique for strictly ascending. NaN is not
+// less than any number, so a list with one can pass: put Each<Finite> first. The
+// message has the first element that is less than the one before it. It reads the list
+// again, so for a stream it can name another one, or none.
+struct Sorted {
+    static constexpr bool passes(const detail::has_elements auto& c) { return detail::first_unsorted(c) == detail::no_element; }
     static std::string requirement() { return "sorted"; }
+    template <bool Hide, std::same_as<Sorted> Rule>
+    static std::string failure(const auto& c) { return detail::element_failure<Rule, Hide>(c, detail::first_unsorted(c)); }
 };
 
 // No two elements equal. Compares every pair, so it is O(n^2). That is fine
 // for the lookup tables and short lists it is meant for. For a list from
 // outside, put a size limit before it, such as SizeAtMost<1000>: 100,000
-// elements take most of a second. NaN is not equal to NaN, so two of them pass.
+// elements take most of a second. A sorted list of numbers or text takes one pass.
+// NaN is not equal to NaN, so two of them pass. The message has the first element
+// that is equal to one before it. Not for a stream: this reads the list more than once.
 struct Unique {
-    static constexpr bool passes(const detail::has_elements auto& c) {
-        for (auto i = std::begin(c); i != std::end(c); ++i) {
-            for (auto j = std::next(i); j != std::end(c); ++j) {
-                if (*i == *j) return false;
-            }
-        }
-        return true;
-    }
+    static constexpr bool passes(const detail::has_elements auto& c) { return detail::first_repeated(c) == detail::no_element; }
     static std::string requirement() { return "without duplicates"; }
+    template <bool Hide, std::same_as<Unique> Rule>
+    static std::string failure(const auto& c) { return detail::element_failure<Rule, Hide>(c, detail::first_repeated(c)); }
 };
 
 // ---------------------------------------------------------------------------

@@ -466,8 +466,8 @@ Quantity::for_each_violation(5000, [&](auto rule) { codes.push_back(code(rule));
   object. A struct with only static functions has one.
 - **It makes no message.** It does not allocate, and it also works on a failing
   constant at compile time.
-- **For `Each`, the rule is about the whole container.** It does not say which
-  element failed. The message of `violation` does.
+- **For `Each`, `Sorted` and `Unique`, the rule is about the whole container.** It does not
+  say which element failed. The message of `violation` does.
 
 ## Error messages for other types
 
@@ -538,8 +538,9 @@ Give such a struct a `<<` of its own.
 `Each` says which element failed, from 0:
 `element 2: value 300: expected >= 0 and <= 100`. `violation` names the first one.
 `violations` names each one, up to 10 for each list, and then gives the count:
-`5000 elements fail: expected >= 0 and <= 100`. Inside `AllOf`, `AnyOf`, `Not`
-or `Named`, the message is about the whole container.
+`5000 elements fail: expected >= 0 and <= 100`. `Sorted` and `Unique` name one element,
+the first that is out of place or comes again: `element 2: value 50: expected sorted`.
+Inside `AllOf`, `AnyOf`, `Not` or `Named`, the message is about the whole container.
 
 The values in a rule print the same way: `one of {0 2}` for
 `In<Color::kRed, Color::kBlue>`, and `one of {"debug" "info"}` for an `InVar`

@@ -14,6 +14,8 @@ next version.
 - A pointer with `NotNull` inside a `Named` or an `AllOf`, or in every type of an `Either`,
   has `->` and `*`, as with a plain `NotNull`. Before, `->` reached the pointer itself. So
   for a smart pointer, write `owner.get().use_count()` and not `owner->use_count()`.
+- The messages of `Sorted` and `Unique` say which element:
+  `element 2: value 50: expected sorted` was `value: expected sorted`.
 - `OnlyChars` and `OnlyCharsVar` with a character outside ASCII reject text that they
   accepted before, because they compare whole characters now. See "Fixed".
 
@@ -24,6 +26,7 @@ next version.
 - `CharactersIs`, `CharactersAtLeast`, `CharactersAtMost` and `CharactersBetween` count the
   characters in UTF-8 text. The size rules count bytes. Each one has a `Var` form. See
   [docs/rules.md](docs/rules.md#characters-and-bytes).
+- `Unique` takes one pass for a sorted list of numbers or text. It compared every pair.
 
 ### Fixed
 

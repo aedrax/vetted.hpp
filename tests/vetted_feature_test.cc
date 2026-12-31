@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -314,7 +316,7 @@ void test_element() {
           many[10] == "5000 elements fail: expected >= 0 and <= 100");
     CHECK(Scores::violations(std::vector<int>(10, -1)).size() == 10 && Scores::violations({}).size() == 1);
     using Few = Validated<std::vector<int>, Unique, Each<Positive>, SizeAtMost<2>>;   // each rule still has its place
-    CHECK(Few::violations({-1, -1, 5}) == Messages{"value: expected without duplicates", "element 0: value -1: expected > 0",
+    CHECK(Few::violations({-1, -1, 5}) == Messages{"element 1: value -1: expected without duplicates", "element 0: value -1: expected > 0",
                                                    "element 1: value -1: expected > 0", "value: expected of size <= 2"});
     CHECK(Validated<std::vector<int>, Secret, Each<Positive>>::violations({-7, 1, -8}) ==
           Messages{"element 0: value: expected > 0", "element 2: value: expected > 0"});
@@ -853,6 +855,106 @@ void test_characters() {
     CHECK(Validated<const char*, NotNull, CharactersAtLeast<3>>::try_from("ann"));
 }
 
+// ---------------------------------------------------------------------------
+// 16. Sorted and Unique say which element, and Unique is fast for a sorted list
+// ---------------------------------------------------------------------------
+
+struct Letter {   // == and < do not agree: 'a' == 'A', and 'A' < 'a'
+    char c;
+    friend constexpr bool operator==(Letter a, Letter b) { return (a.c | 0x20) == (b.c | 0x20); }
+    friend constexpr bool operator<(Letter a, Letter b) { return a.c < b.c; }
+};
+static_assert(Letter{'A'} < Letter{'a'} && Letter{'A'} == Letter{'a'});
+
+// A rule that inherits from one of them keeps its own message.
+struct Ascending : Sorted { static std::string requirement() { return "in ascending order"; } };
+struct Different : Unique { static std::string requirement() { return "all different"; } };
+
+// This works in a range-for, but the iterator has no == and no assignment.
+struct Triple {
+    struct Iterator {
+        const int* at;
+        explicit Iterator(const int* p) : at(p) {}
+        Iterator(const Iterator&) = default;
+        Iterator& operator=(const Iterator&) = delete;
+        const int& operator*() const { return *at; }
+        bool operator!=(const Iterator& other) const { return at != other.at; }
+        Iterator& operator++() { ++at; return *this; }
+    };
+    int numbers[3];
+    Iterator begin() const { return Iterator(numbers); }
+    Iterator end() const { return Iterator(numbers + 3); }
+};
+
+
+// The same, and the end has another type. It does not compare with itself.
+struct Countdown {
+    struct Iterator {
+        int now;
+        int operator*() const { return now % 4; }
+        bool operator==(std::default_sentinel_t) const { return now == 0; }
+        Iterator& operator++() { --now; return *this; }
+    };
+    int from;
+    Iterator begin() const { return {from}; }
+    std::default_sentinel_t end() const { return {}; }
+};
+
+void test_order() {
+    CHECK(Validated<std::vector<int>, Ascending>::violation({2, 1}) == "value: expected in ascending order");
+    CHECK(Validated<std::vector<int>, Different>::violation({2, 2}) == "value: expected all different");
+    CHECK(Validated<Triple, Unique>::violation(Triple{{1, 2, 1}}) == "element 2: value 1: expected without duplicates" && Unique::passes(Triple{{1, 2, 3}}));
+    CHECK(Validated<Triple, Sorted>::violation(Triple{{1, 2, 1}}) == "element 2: value 1: expected sorted" && Sorted::passes(Triple{{1, 2, 2}}));
+    CHECK(Validated<Countdown, Unique>::violation(Countdown{6}) == "element 4: value 2: expected without duplicates" && Unique::passes(Countdown{4}));   // 2 1 0 3 2 1
+    CHECK(Validated<Countdown, Sorted>::violation(Countdown{6}) == "element 1: value 1: expected sorted" && Sorted::passes(Countdown{0}) && Sorted::passes(Countdown{1}));
+    using Numbers = std::vector<int>;
+    using Rising  = Validated<Numbers, Sorted, Unique>;
+    CHECK(Rising::violation({5, 7, 7, 6, 1}) == "element 3: value 6: expected sorted");
+    CHECK(Rising::violation({5, 7, 7, 8}) == "element 2: value 7: expected without duplicates");
+    CHECK((Rising::violations({4, 9, 4, 9}) == std::vector<std::string>{"element 2: value 4: expected sorted", "element 2: value 4: expected without duplicates"}));
+    CHECK(Rising::try_from({}) && Rising::try_from({1}) && Rising::try_from({1, 2, 3}));
+    CHECK(Validated<Numbers, Unique>::violation({3, 1, 2, 5, 1}) == "element 4: value 1: expected without duplicates");
+    CHECK(Validated<std::vector<std::string>, Unique>::violation({"b", "a", "b"}) == "element 2: value \"b\": expected without duplicates");
+    CHECK(Validated<std::vector<Point>, Unique>::violation({{1, 2}, {1, 2}}) == "element 1: value: expected without duplicates");
+    CHECK(Validated<std::vector<bool>, Unique>::violation({true, false, true}) == "element 2: value 1: expected without duplicates");
+    CHECK(Validated<Numbers, Secret, Sorted>::violation({2, 1}) == "element 1: value: expected sorted");
+    using Codes = std::vector<Validated<int, Secret>>;
+    CHECK(Validated<Codes, Unique>::violation(Codes{Validated<int, Secret>{7}, Validated<int, Secret>{7}}) == "element 1: value: expected without duplicates");
+    CHECK(Validated<Numbers, Named<Sorted, "in order">>::violation({2, 1}) == "value: expected in order");
+    CHECK(Validated<Numbers, Not<Unique>>::violation({2, 1}) == "value: expected not without duplicates");
+
+    // A stream gives each element only once.
+    using Once = std::ranges::subrange<std::istream_iterator<int>>;
+    const auto sorted_stream = [](const char* text) {
+        std::istringstream stream(text);
+        return Sorted::passes(Once(std::istream_iterator<int>(stream), std::istream_iterator<int>()));
+    };
+    CHECK(sorted_stream("1 2 3 4 5 6") && sorted_stream("") && sorted_stream("5") && !sorted_stream("1 9 2") && !sorted_stream("2 1"));
+    std::istringstream stream("5 1 4");   // for the message, there is no element 1 any more
+    CHECK(Validated<Once, Sorted>::violation(Once(std::istream_iterator<int>(stream), std::istream_iterator<int>())) == "value: expected sorted");
+
+    // NaN has no order, and equals nothing.
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    CHECK(!Unique::passes(std::array{1.0, nan, 1.0}) && !Unique::passes(std::array{nan, 1.0, 1.0}) && !Unique::passes(std::array{2.0, nan, 3.0, 2.0}));
+    CHECK(Unique::passes(std::array{nan, nan}) && Unique::passes(std::array{1.0, nan, 2.0, nan}) && !Unique::passes(std::array{-0.0, 0.0}));
+    static constexpr int one = 1, other = 1;
+    CHECK(Unique::passes(std::array{&one, &other}) && !Unique::passes(std::array{&one, &one}));
+    // GCC 11, and GCC with a sanitizer, do not compare all of these at compile time.
+#if !defined(__GNUC__) || defined(__clang__) || (__GNUC__ > 11 && !defined(__SANITIZE_ADDRESS__))
+    static_assert(!Unique::passes(std::array{1.0, nan, 1.0}) && !Unique::passes(std::array{nan, 1.0, 1.0}) && !Unique::passes(std::array{2.0, nan, 3.0, 2.0}));
+    static_assert(Unique::passes(std::array{nan, nan}) && Unique::passes(std::array{1.0, nan, 2.0, nan}) && !Unique::passes(std::array{-0.0, 0.0}));
+    static_assert(Unique::passes(std::array{&one, &other}) && !Unique::passes(std::array{&one, &one}));   // so there is no < here
+#endif
+    static_assert(!Unique::passes(std::array{Letter{'A'}, Letter{'a'}}) && Unique::passes(std::array{Letter{'A'}, Letter{'b'}}));
+
+    // With a look at every pair, this takes minutes.
+    Numbers many(2000000);
+    for (std::size_t i = 0; i < many.size(); ++i) many[i] = static_cast<int>(i);
+    CHECK(Rising::try_from(many));
+    many.back() = 7;
+    CHECK(Validated<Numbers, Unique>::violation(many) == "element 1999999: value 7: expected without duplicates");
+}
+
 }  // namespace
 
 int main() {
@@ -878,6 +980,7 @@ int main() {
     test_related();
     test_member();
     test_characters();
+    test_order();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }
