@@ -37,6 +37,10 @@ the changes up to the next version.
 - `try_from` does not compile with a rule that can change the value, such as one with
   `passes(std::string& text)`. The constructor did not before either. The rule could change the
   value after the other rules had run: write `passes(const std::string& text)`.
+- The new rules (`ReadsAs`, and `CharactersIs`, `CharactersAtLeast`, `CharactersAtMost` and
+  `CharactersBetween`, also with `Var`) can have the name of a rule of your own. With
+  `using namespace vetted;` outside a namespace, that name is then ambiguous. Put your rule in a
+  namespace of your own.
 - Clang 20 and later warn if you make a validated `std::string_view` or `std::span` from a
   temporary `std::string` or list and keep it: `auto title = Title::try_from(load());`. It
   refers to text that is gone. A type with a `std::string` owns its text.
@@ -82,8 +86,10 @@ the changes up to the next version.
   `inline constexpr int sizes[] = {38, 40, 42};`.
 - GCC and Clang give no warning (`-Wsign-conversion`, `-Wdouble-promotion`) about the header if
   a rule passes a `char` to a function that takes an `unsigned char`, as those in `<cctype>` do,
-  or a `float` to one that takes a `double`.
-- `FitsInBitsVar` takes a variable that is a `Validated` or an enum. The other `Var` rules did.
+  or a `float` to one that takes a `double`. A `char` for a `char32_t` or an `unsigned` gives no
+  warning either. There `'\xE9'` becomes 4294967273, so take an `unsigned char`.
+- `FitsInBitsVar` takes a variable that is a `Validated` or an enum without `class`. The other
+  `Var` rules did.
 
 ## 0.7.1 - 2026-12-31
 

@@ -32,8 +32,7 @@ struct Small {
     static std::string requirement() { return "< 100"; }
 };
 
-// A character can change its sign, a volatile one too. This is here and not in the
-// regression test, because -Wsign-conversion warns about it.
+// A character can change its sign, a volatile one too.
 struct Ascii {
     static bool passes(unsigned char c) { return c < 128; }
     static std::string requirement() { return "ASCII"; }
@@ -62,7 +61,16 @@ using Counted = Validated<Counter, Satisfies<&Counter::name, "a name">>;
 using Counted = Validated<std::shared_ptr<Counter>, NotNull, Satisfies<&Counter::add, "a count">, Satisfies<&Counter::some, "a count">>;
 #endif
 
+// A function that returns the problem or nothing. As a bool, it is false if all is well.
+std::optional<std::string> problem_of(int n) { return n < 0 ? std::optional<std::string>("negative") : std::nullopt; }
+#if defined(CUT_RESULT)
+using Checked = Validated<int, Satisfies<problem_of, "a good number">>;
+#else
+using Checked = Validated<int, Satisfies<[](int n) { return !problem_of(n); }, "a good number">>;
+#endif
+
 int main() {
+    if (!Checked::try_from(5) || Checked::try_from(-1)) return 1;
     if (Counted::try_from(Counted::value_type{})) return 1;
     volatile char letters[] = {'a', 'b'};
     return Number::try_from(Number::value_type{99}) && Letters::try_from(std::span<volatile char>(letters)) ? 0 : 1;

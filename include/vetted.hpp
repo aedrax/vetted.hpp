@@ -226,16 +226,19 @@ concept cuts = requires { requires !decltype(detail::takes<V>(std::declval<declt
 
 // The calls of a rule and of the function in a Satisfies. `keeps` allows a char for a function
 // that takes an unsigned char, and a float for one that takes a double, so there is no warning
-// here about these two. The value is const, so a rule cannot change it.
+// here about these two. The same flag warns about a char for a char32_t or an unsigned, so that
+// has no warning either. The value is const, so a rule cannot change it. There is no cast to
+// bool, because a cast also takes an enum class, where the first name is false. The result is a
+// bool here, and not what the rule returns, because that can be a reference to its parameter.
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-conversion"
 #pragma GCC diagnostic ignored "-Wdouble-promotion"
 #endif
 template <typename Rule>
-constexpr bool passes(const auto& v) { return static_cast<bool>(Rule::passes(v)); }
+constexpr bool passes(const auto& v) { return Rule::passes(v) ? true : false; }
 template <auto Predicate>
-constexpr bool holds(const auto& v) { return static_cast<bool>(Predicate(v)); }
+constexpr bool holds(const auto& v) { return Predicate(v); }
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
@@ -2076,6 +2079,11 @@ concept fits = unknown<V> || (takes_value<Rules, V> && ...);
 template <typename V, typename... Rules>
 constexpr bool gets_whole = (!cuts<Rules, std::remove_cvref_t<V>> && ...);
 
+// False if the only rule inside another rule gives something that is a bool only in a
+// condition, such as a std::error_code. With two rules, `&&` and `||` make one.
+template <typename V, typename... Rules>
+constexpr bool gives_bool = sizeof...(Rules) != 1 || (std::is_convertible_v<decltype(Rules::passes(std::declval<V>())), bool> && ...);
+
 // The same for the function or the lambda of a Satisfies. Always true for a lambda with
 // an `auto` parameter: a test would compile its body here, and the body can need a type
 // that is defined later in the file. A pointer to a member must be one of V, or one of the
@@ -2121,6 +2129,7 @@ struct AllOf {
                   "no size passes: the first limit of SizeBetween or CharactersBetween is more than the second");
     static constexpr bool passes(const detail::fits<Rules...> auto& v) {
         static_assert(detail::gets_whole<decltype(v), Rules...>, "The parameter of Rule::passes is too small for the value");
+        static_assert(detail::gives_bool<decltype(v), Rules...>, "Rule::passes does not give a bool");
         return (detail::passes<Rules>(v) && ...);
     }
     static std::string requirement() {
@@ -2136,6 +2145,7 @@ template <typename... Rules>
 struct AnyOf {
     static constexpr bool passes(const detail::fits<Rules...> auto& v) {
         static_assert(detail::gets_whole<decltype(v), Rules...>, "The parameter of Rule::passes is too small for the value");
+        static_assert(detail::gives_bool<decltype(v), Rules...>, "Rule::passes does not give a bool");
         return (detail::passes<Rules>(v) || ...);
     }
     static std::string requirement() {
@@ -2163,6 +2173,7 @@ struct Named {
     static constexpr std::string_view description = Description.view();
     static constexpr bool passes(const detail::fits<Rule> auto& v) {
         static_assert(detail::gets_whole<decltype(v), Rule>, "The parameter of Rule::passes is too small for the value");
+        static_assert(detail::gives_bool<decltype(v), Rule>, "Rule::passes does not give a bool");
         return detail::passes<Rule>(v);
     }
     static std::string requirement() { return Description.data; }
@@ -3218,6 +3229,7 @@ using volatile_like = std::conditional_t<std::is_volatile_v<V>, volatile Class, 
 template <auto Predicate, typename V>
 constexpr bool satisfied(const V& v) {
     if constexpr (!std::is_member_pointer_v<decltype(Predicate)>) {
+        static_assert(std::is_convertible_v<decltype(Predicate(v)), bool>, "The function in Satisfies does not give a bool");
         return detail::holds<Predicate>(v);
     } else {
         static_assert(std::is_invocable_r_v<bool, decltype(Predicate), const typename held<V>::type&>,
