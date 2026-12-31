@@ -82,6 +82,10 @@ FetchContent_MakeAvailable(vetted)
 target_link_libraries(app PRIVATE vetted::vetted)
 ```
 
+An install of your project then installs `vetted.hpp` and its CMake files too. To turn that
+off, write `set(VETTED_INSTALL OFF)` before `FetchContent_MakeAvailable`. Keep it on if
+your project exports a library that links to `vetted::vetted`.
+
 Or install it (`cmake --install build --prefix /some/where`) and use
 `find_package(vetted 0.7 REQUIRED)`. Either way the target is `vetted::vetted`,
 and it sets C++20 for you. The install includes a version file. Before 1.0,
@@ -531,7 +535,7 @@ cmake -S . -B build -DDEMO_COMPILE_ERROR=ON && cmake --build build
 | `include/vetted.hpp` | The whole library. Everything is in `namespace vetted`. |
 | `examples/domain.hpp` | The example's types: `Quantity`, `ChunkSize`, `ShippingDays`, ... one line each, plus structs of them |
 | `examples/main.cc` | The call chain before and after, the parsing boundary, and the demo |
-| `tests/` | The tests: messages, readable rules, text, pointers and parsing, the version, past bugs, a program of two files, builds with `-fno-exceptions` and `-ffast-math`, and limits in the wrong order |
+| `tests/` | The tests: messages, readable rules, text, pointers and parsing, the version, past bugs, a program of two files, builds with `-fno-exceptions` and `-ffast-math`, limits in the wrong order, and the install |
 | `docs/` | Rules in depth, a schema from the rules, validated types in structs, JSON, the safety and performance notes, and how to make a release |
 | `packaging/`, `conanfile.py` | The vcpkg port and the Conan recipe |
 | `CHANGELOG.md` | The changes in each release |

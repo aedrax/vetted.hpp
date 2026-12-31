@@ -15,21 +15,27 @@ target_include_directories(vetted INTERFACE
     $<INSTALL_INTERFACE:include>)
 target_compile_features(vetted INTERFACE cxx_std_20)
 
-install(FILES include/vetted.hpp DESTINATION include)
-install(TARGETS vetted EXPORT vettedTargets)
-install(EXPORT vettedTargets
-    NAMESPACE vetted::
-    FILE vettedConfig.cmake
-    DESTINATION lib/cmake/vetted)
+# On by default, also as a part of another project: one that exports a target with this
+# library in it must install both.
+option(VETTED_INSTALL "Install vetted.hpp and the files for find_package" ON)
 
-# The version file, so `find_package(vetted 0.7)` can check the version. A 0.x
-# release can break the API in each minor version, so only the same minor matches.
-include(CMakePackageConfigHelpers)
-write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/vettedConfigVersion.cmake
-    VERSION ${PROJECT_VERSION}
-    COMPATIBILITY SameMinorVersion
-    ARCH_INDEPENDENT)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/vettedConfigVersion.cmake DESTINATION lib/cmake/vetted)
+if(VETTED_INSTALL)
+    install(FILES include/vetted.hpp DESTINATION include)
+    install(TARGETS vetted EXPORT vettedTargets)
+    install(EXPORT vettedTargets
+        NAMESPACE vetted::
+        FILE vettedConfig.cmake
+        DESTINATION lib/cmake/vetted)
+
+    # The version file, so `find_package(vetted 0.7)` can check the version. A 0.x
+    # release can break the API in each minor version, so only the same minor matches.
+    include(CMakePackageConfigHelpers)
+    write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/vettedConfigVersion.cmake
+        VERSION ${PROJECT_VERSION}
+        COMPATIBILITY SameMinorVersion
+        ARCH_INDEPENDENT)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/vettedConfigVersion.cmake DESTINATION lib/cmake/vetted)
+endif()
 
 # ---------------------------------------------------------------------------
 # The example. Built by default when this is the top-level project.
@@ -166,6 +172,9 @@ if(VETTED_BUILD_TESTS)
             PASS_REGULAR_EXPRESSION "is too small for the value|The member in Satisfies" RESOURCE_LOCK build)
     endforeach()
 
+    add_test(NAME check_install COMMAND ${CMAKE_COMMAND} "-DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/check_install"
+        "-DGENERATOR=${CMAKE_GENERATOR}" "-DCOMPILER=${CMAKE_CXX_COMPILER}"
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_install.cmake)
     add_test(NAME check_version COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_version.cmake)
     # The test checks that the version macros in the header match project().
     target_compile_definitions(vetted_test PRIVATE
