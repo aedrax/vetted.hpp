@@ -1032,6 +1032,79 @@ void test_map() {
 }
 static_assert(!RuleFor<InVar<prices>, int> && !RuleFor<InVar<cities>, std::string> && RuleFor<InVar<prices>, std::string>);
 
+// ---------------------------------------------------------------------------
+// 18. Every problem of a number that arrives as text
+// ---------------------------------------------------------------------------
+
+using EvenQuantity = Validated<int16_t, Positive, Even, AtMost<1000>>;
+using EvenColor    = Validated<uint32_t, AtMost<0xFFFFFFu>, Even>;
+enum class Speed : uint8_t { low = 1, high = 2 };
+using KnownSpeed = Validated<Speed, In<Speed::low, Speed::high>>;
+
+std::string text_code(auto) { return "invalid"; }
+std::string text_code(NotNull) { return "missing"; }
+template <auto Max>
+std::string text_code(AtMost<Max>) { return "too_large"; }
+template <typename U>
+std::string text_code(FitsIn<U>) { return "out_of_range"; }
+template <typename T, int Base>
+std::string text_code(ReadsAs<T, Base>) { return "not_a_number_in_base_" + std::to_string(Base); }
+
+template <typename V, int Base = 10>
+std::string text_codes(const auto& text) {
+    std::string codes;
+    V::template for_each_parse_violation<Base>(text, [&](auto rule) { codes += text_code(rule) + ' '; });
+    return codes;
+}
+
+// The new functions agree with the ones for the first problem, and with those for a number.
+template <typename V, int Base = 10>
+void test_every_problem(const auto& text) {
+    using Number = Validated<typename V::value_type>;
+    const std::vector<std::string> reasons = V::template parse_violations<Base>(text);
+    CHECK(reasons.empty() == V::template parse<Base>(text).has_value() && reasons.empty() == text_codes<V, Base>(text).empty());
+    if (!reasons.empty()) CHECK(reasons.front() == V::template parse_violation<Base>(text));
+    if (const auto number = Number::template parse<Base>(text)) CHECK(reasons == V::violations(number->get()));
+    else CHECK(reasons.size() == 1);
+}
+
+void test_parse_every() {
+    for (const char* text : {"5001", "-5", "8", "abc", "70000", "-70000", "", " 8", "0x1F", static_cast<const char*>(nullptr)}) {
+        test_every_problem<EvenQuantity>(text);
+        test_every_problem<EvenColor, 16>(text);
+        test_every_problem<KnownSpeed>(text);
+        test_every_problem<EvenQuantity::With<Secret>>(text);
+    }
+    CHECK((EvenQuantity::parse_violations("5001") == Messages{"value 5001: expected even", "value 5001: expected <= 1000"}));
+    CHECK((EvenQuantity::parse_violations(std::string("abc")) == Messages{"value \"abc\": expected a whole number"}));
+    CHECK((EvenQuantity::parse_violations(std::string_view("70000")) == Messages{"value \"70000\": expected representable in a signed 16-bit integer"}));
+    CHECK((EvenQuantity::parse_violations(Validated<std::string, Secret>{"5001"}) == Messages{"value: expected even", "value: expected <= 1000"}));
+    CHECK((EvenQuantity::parse_violations(Validated<std::string, Secret>{"abc"}) == Messages{"value: expected a whole number"}));
+    CHECK((EvenColor::parse_violations<16>("1000001") == Messages{"value 16777217: expected <= 16777215", "value 16777217: expected even"}));
+
+    CHECK(text_codes<EvenQuantity>("5001") == "invalid too_large " && text_codes<EvenQuantity>("abc") == "not_a_number_in_base_10 ");
+    CHECK(text_codes<EvenQuantity>("70000") == "out_of_range " && text_codes<EvenQuantity>(static_cast<const char*>(nullptr)) == "missing ");
+    CHECK((text_codes<EvenColor, 16>("xyz") == "not_a_number_in_base_16 ") && (text_codes<EvenColor, 16>("fffffffff") == "out_of_range "));
+    CHECK(text_codes<KnownSpeed>("7") == "invalid " && text_codes<KnownSpeed>("300") == "out_of_range " && text_codes<KnownSpeed>("2").empty());
+    std::string rule_text;   // a visitor can return something. for_each_parse_violation ignores it.
+    EvenQuantity::for_each_parse_violation("x", [&](auto rule) { return rule_text = rule.requirement(); });
+    CHECK(rule_text == "a whole number, representable in a signed 16-bit integer");
+
+    // The rule for text that stays text
+    using ThreadCount = Validated<std::string, AnyOf<InText<"auto">, ReadsAs<int16_t>>>;
+    CHECK(ThreadCount::try_from("auto") && ThreadCount::try_from("-8") && !ThreadCount::try_from("8 ") && !ThreadCount::try_from("70000") && !ThreadCount::try_from(""));
+    CHECK((Validated<std::string, ReadsAs<uint32_t, 16>>::violation("0xFF") == "value \"0xFF\": expected a whole number >= 0 in base 16, representable in an unsigned 32-bit integer"));
+#if __cplusplus > 202002L && defined(__cpp_lib_constexpr_charconv)
+    static_assert(EvenQuantity::parse_violations("8").empty() && ReadsAs<int>::passes("5") && !ReadsAs<int>::passes("five"));
+#endif
+#if !defined(_LIBCPP_VERSION) || _LIBCPP_VERSION >= 200000   // older ones cannot read a double
+    using Share = Validated<double, Finite, AtMost<1.0>>;
+    CHECK(text_codes<Share>("2.5") == "too_large " && text_codes<Share>("1e999") == "not_a_number_in_base_10 " && text_codes<Share>("x") == "not_a_number_in_base_10 ");
+    CHECK(Share::parse_violations("1e999").front() == "value \"1e999\": expected a number that its type can hold");
+    CHECK(ReadsAs<double>::passes("2.5e3") && !ReadsAs<double>::passes("1e999") && ReadsAs<double>::requirement() == "a number that its type can hold");
+#endif
+}
+
 }  // namespace
 
 int main() {
@@ -1060,6 +1133,7 @@ int main() {
     test_characters();
     test_order();
     test_map();
+    test_parse_every();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

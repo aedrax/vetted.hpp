@@ -31,6 +31,10 @@ the changes up to the next version.
   `Satisfies<&Order::is_paid, "a paid order">`.
 - `parse`, `parse_violation` and `parse_check` take a base for an integer:
   `Color::parse<16>("ff8800")`.
+- `parse_violations` gives the message of every problem of a number in text.
+  `for_each_parse_violation` gives the rules, for error codes.
+- `ReadsAs<T>`, a rule for text that is a number and stays text:
+  `AnyOf<InText<"auto">, ReadsAs<int>>`.
 - `CharactersIs`, `CharactersAtLeast`, `CharactersAtMost` and `CharactersBetween` count the
   characters in UTF-8 text. The size rules count bytes. Each one has a `Var` form. See
   [docs/rules.md](docs/rules.md#characters-and-bytes).

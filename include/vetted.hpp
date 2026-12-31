@@ -17,7 +17,7 @@
 //        rules from other rules  AllOf<...>, AnyOf<...>, Not<...>, Named<R, "text">, Between<Lo, Hi>, ...
 //        rules that always pass  Secret (hides the value in messages), Tag<"name"> (a type of its own)
 //        rules about containers  NonEmpty, SizeAtMost<N>, Each<R>, Sorted, Unique, ...
-//        rules about text        StartsWith<"...">, CharactersAtMost<N>, Hostname, IpAddress, Url, Uuid, ...
+//        rules about text        StartsWith<"...">, CharactersAtMost<N>, ReadsAs<T>, Hostname, Url, Uuid, ...
 //        rules against a variable AtMostVar<max>, InVar<allowed>, SizeAtMostVar<n>, ...
 //        one-off rules           Satisfies<function, "text">, Satisfies<&Order::is_paid, "text">
 //   3. Combining types          Both<A, B>, Common<A, B>, Either<A, B>
@@ -108,8 +108,8 @@ inline namespace v0_8_0 {
 //                             boundary, for untrusted input.
 //   - Validated::check(v)     (C++23) returns std::expected<Validated,
 //                             std::string>: the value, or the reason it failed.
-//   - Validated::parse(text)  for a number as text. Like try_from. The others
-//                             have one too: parse_check and parse_violation.
+//   - Validated::parse(text)  for a number as text. Like try_from. The others have
+//                             one too: parse_check, parse_violation, and so on.
 //
 // Validated::violation(v) gives the reason without a value: the message of
 // the first rule that fails, or std::nullopt. Use it in C++20, where there is
@@ -767,6 +767,10 @@ void print_secret(auto& os) { os << "(secret)"; }
 
 }  // namespace detail
 
+template <typename T, int Base = 10>
+    requires detail::parsable<T, Base>
+struct ReadsAs;
+
 template <typename T, RuleFor<T>... Rules>   // every Rule must satisfy RuleFor<T>
 class Validated {
     // How a function takes a T that it only reads. A number goes by value, for a
@@ -931,19 +935,25 @@ class Validated {
         else visit(Rule{});
     }
 
-    // For parse_violation and parse_check. Reads the text as a number, and returns
-    // the reason if it is not one, or if a rule fails.
+    // For the functions with `parse` in the name. Reads the text as a number, and returns
+    // the reason if it is not one.
     template <bool Hide, int Base>
     static constexpr std::optional<std::string> unreadable(std::string_view text, T& v) requires detail::parsable<T, Base> {
-        if (const std::errc error = detail::read_number<Base>(text, v); error != std::errc{}) {
-            return (Hide ? "value" : describe_value(text)) + ": expected " + detail::number_requirement<Base, T>(error);
-        }
-        return first_failure<Hide>(v);
+        const std::errc error = detail::read_number<Base>(text, v);
+        if (error == std::errc{}) return std::nullopt;
+        return (Hide ? "value" : describe_value(text)) + ": expected " + detail::number_requirement<Base, T>(error);
     }
     template <bool Hide, int Base>
     static constexpr std::optional<std::string> unreadable(const char* text, T& v) requires detail::parsable<T, Base> {
         if (text == nullptr) return detail::failure<NotNull, Hide>(text);
         return unreadable<Hide, Base>(std::string_view(text), v);
+    }
+    // The reason that parse<Base>(text) fails.
+    template <int Base>
+    static constexpr std::optional<std::string> parse_failure(const auto& text, T& v) {
+        constexpr bool hide = hides<std::remove_cvref_t<decltype(text)>>;
+        if (auto reason = unreadable<hide, Base>(detail::text_in(text), v)) return reason;
+        return first_failure<hide>(v);
     }
 
     struct already_checked {};
@@ -1065,7 +1075,29 @@ public:
         requires detail::parsable<T, Base>
     {
         T v{};
-        return unreadable<hides<U>, Base>(detail::text_in(text), v);
+        return parse_failure<Base>(text, v);
+    }
+
+    // The message of every rule that fails for the number, as violations() of it. If the
+    // text is not a number, or T cannot hold it, that is the only message. For the codes of
+    // these rules, see for_each_parse_violation below.
+    [[nodiscard]] static constexpr std::vector<std::string> parse_violations(std::string_view text) requires detail::parsable<T> {
+        return parse_violations<10>(text);
+    }
+    [[nodiscard]] static constexpr std::vector<std::string> parse_violations(const char* text) requires detail::parsable<T> {
+        return parse_violations<10>(text);
+    }
+    template <detail::validated_text U>
+    [[nodiscard]] static constexpr std::vector<std::string> parse_violations(const U& text) requires detail::parsable<T> {
+        return parse_violations<10>(text);
+    }
+    template <int Base, detail::number_text U>
+    [[nodiscard]] static constexpr std::vector<std::string> parse_violations(const U& text)
+        requires detail::parsable<T, Base>
+    {
+        T v{};
+        if (auto reason = unreadable<hides<U>, Base>(detail::text_in(text), v)) return {std::move(*reason)};
+        return all_failures<hides<U>>(v);
     }
 
     // The reason for a failure, with no exception. Runs the rules in order
@@ -1143,6 +1175,36 @@ public:
         visit_rules<Proven...>(other.get(), visit);
     }
 
+    // The same for a number as text. If the text is not a number, `rule` is a ReadsAs<T>.
+    // If T cannot hold the number, it is a FitsIn<T>, or a ReadsAs<T> for a floating-point T.
+    static constexpr void for_each_parse_violation(std::string_view text, auto&& visit) requires detail::parsable<T> {
+        for_each_parse_violation<10>(text, visit);
+    }
+    static constexpr void for_each_parse_violation(const char* text, auto&& visit) requires detail::parsable<T> {
+        for_each_parse_violation<10>(text, visit);
+    }
+    template <int Base, detail::number_text U>
+    static constexpr void for_each_parse_violation(const U& text, auto&& visit) requires detail::parsable<T, Base> {
+        const auto characters = detail::text_in(text);
+        if constexpr (std::is_pointer_v<decltype(detail::text_in(text))>) {
+            if (characters == nullptr) {
+                visit(First<const char*>{});   // NotNull
+                return;
+            }
+        }
+        T v{};
+        const std::errc error = detail::read_number<Base>(characters, v);
+        using Number = typename detail::number_for<T>::type;
+        if constexpr (std::is_integral_v<Number>) {
+            if (error == std::errc::result_out_of_range) {
+                visit(FitsIn<Number>{});
+                return;
+            }
+        }
+        if (error != std::errc{}) visit(ReadsAs<T, Base>{});
+        else visit_rules<>(v, visit);
+    }
+
 #if defined(__cpp_lib_expected)
     // C++23: the value, or the reason it failed. The same checks and the same
     // text as violation(). The parentheses are for code with a macro `check`, such
@@ -1192,7 +1254,7 @@ public:
         requires detail::parsable<T, Base>
     {
         T v{};
-        if (auto reason = unreadable<hides<U>, Base>(detail::text_in(text), v)) return std::unexpected(std::move(*reason));
+        if (auto reason = parse_failure<Base>(text, v)) return std::unexpected(std::move(*reason));
         return Validated{v, already_checked{}};
     }
 #endif
@@ -2623,6 +2685,26 @@ struct InText {
 
 template <fixed_string... Values>
 using NotInText = Not<InText<Values...>>;
+
+// Passes if the text is a number that a T can hold, as Validated<T>::parse reads it. For
+// text that stays text: Validated<std::string, AnyOf<InText<"auto">, ReadsAs<int>>>.
+template <typename T, int Base>
+    requires detail::parsable<T, Base>
+struct ReadsAs {
+    static constexpr int base = Base;
+    static constexpr bool passes(std::string_view s) {
+        T number{};
+        return detail::read_number<Base>(s, number) == std::errc{};
+    }
+    static std::string requirement() {
+        using Number = typename detail::number_for<T>::type;
+        if constexpr (std::is_integral_v<Number>) {
+            return detail::number_requirement<Base, T>(std::errc::invalid_argument) + ", " + FitsIn<Number>::requirement();
+        } else {
+            return detail::number_requirement<Base, T>(std::errc::result_out_of_range);
+        }
+    }
+};
 
 struct Hostname {
     static constexpr bool passes(std::string_view s) { return detail::is_hostname(s); }

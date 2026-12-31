@@ -400,6 +400,7 @@ parameter gives it as a `static constexpr` member:
 | `Contains<"...">` | `part` |
 | `OnlyChars<"...">` | `chars` |
 | `InText<"a", "b">` | `values`: a `std::array` of `std::string_view` |
+| `ReadsAs<T, Base>` | `base` (an `int`) |
 | `Tag<"text">` | `name` (a `std::string_view`) |
 | `Named<R, "text">`, `Satisfies<f, "text">` | `description` (a `std::string_view`) |
 
@@ -462,6 +463,17 @@ Quantity::for_each_violation(5000, [&](auto rule) { codes.push_back(code(rule));
   `FitsIn` is not in your list. For an `enum class` it is `FitsIn` of the underlying
   type. In the same way, a null `const char*` gives
   `NotNull` if `T` is a class.
+- **For a number that arrives as text, use `for_each_parse_violation`.** If the text is not a
+  number, the rule is `ReadsAs<T>`, and no other rule runs. It is `FitsIn` if `T` cannot hold
+  the number, or `ReadsAs` again for a floating-point `T`:
+
+  ```cpp
+  template <typename T, int Base>
+  std::string code(vetted::ReadsAs<T, Base>) { return "not_a_number"; }
+
+  Quantity::for_each_parse_violation(text, [&](auto rule) { codes.push_back(code(rule)); });
+  // "abc": {"not_a_number"}, "70000": {"out_of_range"}, "5000": {"over_1000"}
+  ```
 - **The compiler builds your function for every rule in the list**, and not only
   for the ones that fail. So `rule.max` in the lambda is an error if one of the
   rules has no `max`. Use overloads, or `if constexpr (requires { rule.max; })`.

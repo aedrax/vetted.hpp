@@ -151,6 +151,7 @@ come later in the file.
 | `Quantity::try_from(v)` | Untrusted input: user text, network, files | Returns `std::nullopt` |
 | `Quantity::parse(text)` | A number that arrives as text: `"250"` | Returns `std::nullopt`, also if the text is not a number or `T` cannot hold it |
 | `Quantity::parse_violation(text)` | The same, when you must report why it failed | Returns the message, for example `value "abc": expected a whole number`. Returns `std::nullopt` if `parse` gives a value. In C++23, `parse_check(text)` returns the value or the message. |
+| `Quantity::parse_violations(text)`, `Quantity::for_each_parse_violation(text, visit)` | A form or an API, where every problem of a number in text must go in the answer | As `violations` and `for_each_violation` below |
 | `Quantity::check(v)` (C++23) | Untrusted input, when you must report why it failed | Returns `std::unexpected` with the message, for example `value 5000: expected <= 1000` |
 | `Quantity::violation(v)` | The same, in C++20, where there is no `std::expected` | Returns the message. Returns `std::nullopt` if every rule passes. Makes no value. |
 | `Quantity::violations(v)` | A form that shows every problem at one time | Returns a `std::vector` with the message of each rule that fails, and of each bad element of a list. Makes no value. |
@@ -201,6 +202,16 @@ also applies when `T` is a `std::filesystem::path`, or another class that takes 
 auto a = Quantity::parse_violation("abc");     // "value \"abc\": expected a whole number"
 auto b = Quantity::parse_violation("70000");   // "value \"70000\": expected representable in a signed 16-bit integer"
 auto c = Quantity::parse_violation("5000");    // "value 5000: expected <= 1000"
+```
+
+To show every problem, use `parse_violations`. If the text is not a number, that is the
+only one:
+
+```cpp
+using PairQuantity = Quantity::With<Even>;
+
+PairQuantity::parse_violations("5001");   // {"value 5001: expected <= 1000", "value 5001: expected even"}
+PairQuantity::parse_violations("abc");    // {"value \"abc\": expected a whole number"}
 ```
 
 `violations` and `for_each_violation` do not stop at the first failure, so each
@@ -310,6 +321,7 @@ exactly what each rule accepts.
 | `CharactersIs<N>`, `CharactersAtLeast<N>`, `CharactersAtMost<N>`, `CharactersBetween<Lo, Hi>` | the number of characters in UTF-8 text compared with `N`. `"日本"` has 2 characters and a `size()` of 6. See [docs/rules.md](docs/rules.md#characters-and-bytes). |
 | `OnlyChars<"...">` | every character is in the set |
 | `InText<"a", "b">`, `NotInText<"a", "b">` | the text is one of the strings, or none of them |
+| `ReadsAs<T>`, `ReadsAs<T, Base>` | the text is a number that a `T` can hold, as `parse` reads it. For text that stays text: `AnyOf<InText<"auto">, ReadsAs<int>>`. |
 | `NotBlank` | at least one character is not an ASCII space, tab or newline. `NonEmpty` accepts `"   "`. |
 | `Printable` | every character is `0x20..0x7E`: no control characters, nothing outside ASCII |
 | `Utf8` | well-formed UTF-8. Also takes a container of bytes. |
