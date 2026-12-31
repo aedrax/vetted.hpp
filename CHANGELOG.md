@@ -7,6 +7,12 @@ The versions before 0.5.0 have no git tag. For those, the date is the day
 `project()` changed to that version, and the list has the changes up to the
 next version.
 
+## Unreleased
+
+### Fixed
+
+- The header compiles with MSVC. 0.6.1 and 0.7.0 did not: MSVC gave the error C2888.
+
 ## 0.7.0 - 2026-12-29
 
 ### Changes that can break your code

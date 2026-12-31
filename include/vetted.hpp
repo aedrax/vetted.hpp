@@ -1855,8 +1855,11 @@ struct Named {
     static std::string requirement() { return Description.data; }
 };
 
+// Inside the namespace, because MSVC does not take `detail::is_secret<...>` from outside.
+namespace detail {
 template <typename Rule, fixed_string Description>
-constexpr bool detail::is_secret<Named<Rule, Description>> = detail::is_secret<Rule>;
+constexpr bool is_secret<Named<Rule, Description>> = is_secret<Rule>;
+}  // namespace detail
 
 // Passes always. The error messages of a type with this rule do not show the
 // value: "value: expected of size >= 8". For passwords, tokens and keys. `<<`
@@ -1884,8 +1887,10 @@ struct Tag {
     static std::string requirement() { return "tagged " + detail::quoted(Name.view()); }
 };
 
+namespace detail {
 template <fixed_string Name>
-constexpr bool detail::for_any_pointer<Tag<Name>> = true;
+constexpr bool for_any_pointer<Tag<Name>> = true;
+}  // namespace detail
 
 // Named combinations, so the intent reads at the use site.
 template <auto Lo, auto Hi>
@@ -1956,8 +1961,10 @@ struct SizeAtMost {
     static std::string requirement() { return "of size <= " + detail::to_text(N); }
 };
 
+namespace detail {
 template <std::size_t Lo, std::size_t Hi>
-constexpr bool detail::in_order<SizeAtLeast<Lo>, SizeAtMost<Hi>> = Lo <= Hi;
+constexpr bool in_order<SizeAtLeast<Lo>, SizeAtMost<Hi>> = Lo <= Hi;
+}  // namespace detail
 
 template <std::size_t Lo, std::size_t Hi>
 using SizeBetween = AllOf<SizeAtLeast<Lo>, SizeAtMost<Hi>>;
