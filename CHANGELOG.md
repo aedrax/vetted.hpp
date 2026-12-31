@@ -26,6 +26,7 @@ next version.
   `value 2.5: expected <= 1`. It said only `value`.
 - Without C++20, the first error says so: `vetted.hpp needs C++20`. Before, there were
   hundreds of errors, and none said that. MSVC uses C++14 if you do not add a flag.
+- The error for the rule `Finite` with fast math also gives the flag for MSVC.
 
 ## 0.7.0 - 2026-12-29
 

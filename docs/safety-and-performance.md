@@ -88,7 +88,8 @@ not null to `true`, and so the text `"false"` too.
 With `-ffast-math` or `-Ofast` the compiler assumes that no number is NaN or
 infinity. So it removes each test for them, and `Finite` would accept both. The
 header stops the build there. Add `-fno-finite-math-only` after `-ffast-math`, or
-build the file that reads the input without it.
+build the file that reads the input without it. With MSVC, the flag is `/fp:fast`. Use
+`/fp:precise` for that file.
 
 The same applies to the other rules. In such a build, `Between<0.0, 1.0>` alone can
 accept NaN, and nothing warns. Put `Finite` first for each floating-point number

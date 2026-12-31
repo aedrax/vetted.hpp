@@ -1748,7 +1748,8 @@ struct Finite {
     static constexpr bool passes(detail::has_difference auto v) {
 #if (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__) || defined(_M_FP_FAST)
         static_assert(!std::is_floating_point_v<detail::bare_type<decltype(v)>>,
-                      "the compiler removes the rule Finite with -ffast-math: add -fno-finite-math-only after it");
+                      "the compiler removes the rule Finite with -ffast-math: add -fno-finite-math-only after it. "
+                      "With /fp:fast of MSVC: use /fp:precise");
 #endif
         return v == v && v - v == 0;
     }
