@@ -540,27 +540,38 @@ struct number_for<T> {
 template <typename N>
 concept readable = std::is_arithmetic_v<N> && !std::same_as<N, bool> && !std::same_as<N, char> &&
                    requires(const char* p, N& n) { std::from_chars(p, p, n); };
-template <typename T>
-concept parsable = readable<typename number_for<T>::type>;
+// Only an integer has another base than 10.
+template <typename T, int Base = 10>
+concept parsable = readable<typename number_for<T>::type> &&
+                   (Base == 10 || (std::is_integral_v<typename number_for<T>::type> && Base >= 2 && Base <= 36));
 
 // Reads a number. The whole text must be the number.
-template <parsable T>
+template <int Base, parsable<Base> T>
 constexpr std::errc read_number(std::string_view text, T& v) {
     typename number_for<T>::type n{};
     const char* const end = text.data() + text.size();
-    const auto [stop, error] = std::from_chars(text.data(), end, n);
+    std::from_chars_result result{};
+    if constexpr (Base == 10) result = std::from_chars(text.data(), end, n);
+    else result = std::from_chars(text.data(), end, n, Base);
     v = static_cast<T>(n);
-    return stop == end ? error : std::errc::invalid_argument;
+    return result.ptr == end ? result.ec : std::errc::invalid_argument;
+}
+
+// Text that can be null, such as the one from std::getenv.
+template <int Base, parsable<Base> T>
+constexpr std::errc read_number(const char* text, T& v) {
+    return text == nullptr ? std::errc::invalid_argument : detail::read_number<Base>(std::string_view(text), v);
 }
 
 // What read_number expected, for the message.
-template <parsable T>
+template <int Base, parsable<Base> T>
 std::string number_requirement(std::errc error) {
     using N = typename number_for<T>::type;
     const bool too_large = error == std::errc::result_out_of_range;
     if constexpr (std::is_integral_v<N>) {
         if (too_large) return FitsIn<N>::requirement();
-        return std::is_signed_v<N> ? "a whole number" : "a whole number >= 0";
+        const std::string number = std::is_signed_v<N> ? "a whole number" : "a whole number >= 0";
+        return Base == 10 ? number : number + " in base " + std::to_string(Base);
     } else {
         return too_large ? "a number that its type can hold" : "a number";
     }
@@ -652,10 +663,15 @@ template <typename U>
 concept validated_text =
     has_own_rules<U> && (std::convertible_to<const U&, std::string_view> || std::convertible_to<const U&, const char*> ||
                          requires(const U& u) { requires std::is_convertible_v<decltype(u.get()), std::string_view>; });
+// The text that `parse` takes. A class needs a `const` conversion to it.
+template <typename U>
+concept number_text = std::convertible_to<const U&, const char*> || std::convertible_to<const U&, std::string_view> || validated_text<U>;
+
 // The same text as `parse` gets.
-template <validated_text U>
+template <number_text U>
 constexpr auto text_in(const U& u) {
-    if constexpr (std::convertible_to<const U&, std::string_view>) {
+    // A pointer can be null. Of a class, take the whole text, and not up to a '\0'.
+    if constexpr (std::convertible_to<const U&, std::string_view> && !std::is_pointer_v<U> && !std::is_null_pointer_v<U>) {
         const std::string_view view = u;
         return view;
     } else if constexpr (std::convertible_to<const U&, const char*>) {
@@ -903,17 +919,17 @@ class Validated {
 
     // For parse_violation and parse_check. Reads the text as a number, and returns
     // the reason if it is not one, or if a rule fails.
-    template <bool Hide>
-    static constexpr std::optional<std::string> unreadable(std::string_view text, T& v) requires detail::parsable<T> {
-        if (const std::errc error = detail::read_number(text, v); error != std::errc{}) {
-            return (Hide ? "value" : describe_value(text)) + ": expected " + detail::number_requirement<T>(error);
+    template <bool Hide, int Base>
+    static constexpr std::optional<std::string> unreadable(std::string_view text, T& v) requires detail::parsable<T, Base> {
+        if (const std::errc error = detail::read_number<Base>(text, v); error != std::errc{}) {
+            return (Hide ? "value" : describe_value(text)) + ": expected " + detail::number_requirement<Base, T>(error);
         }
         return first_failure<Hide>(v);
     }
-    template <bool Hide>
-    static constexpr std::optional<std::string> unreadable(const char* text, T& v) requires detail::parsable<T> {
+    template <bool Hide, int Base>
+    static constexpr std::optional<std::string> unreadable(const char* text, T& v) requires detail::parsable<T, Base> {
         if (text == nullptr) return detail::failure<NotNull, Hide>(text);
-        return unreadable<Hide>(std::string_view(text), v);
+        return unreadable<Hide, Base>(std::string_view(text), v);
     }
 
     struct already_checked {};
@@ -930,12 +946,6 @@ class Validated {
         using Rule = First<decltype(raw)>;
         if (!Rule::passes(raw)) return std::unexpected(message<Rule, Hide>(raw));
         return check_value<Hide>(static_cast<T>(raw));
-    }
-    template <bool Hide>
-    static constexpr std::expected<Validated, std::string> parsed(const auto& text) {
-        T v{};
-        if (auto reason = unreadable<Hide>(text, v)) return std::unexpected(std::move(*reason));
-        return Validated{v, already_checked{}};
     }
 #endif
 
@@ -1002,41 +1012,45 @@ public:
     [[nodiscard]] static constexpr std::optional<Validated> try_from(const U& u) { return try_from(copied(u)); }
 
     // The same for a number as text: Quantity::parse("250"). The whole text must
-    // be the number, as std::from_chars reads it: base 10, with no space and no
-    // plus sign. Returns std::nullopt if it is not, if T cannot hold it, or if a
-    // rule fails.
+    // be the number, as std::from_chars reads it: with no space and no plus sign.
+    // Returns std::nullopt if it is not, if T cannot hold it, or if a rule fails.
     [[nodiscard]] static constexpr std::optional<Validated> parse(std::string_view text) requires detail::parsable<T> {
-        T v{};
-        if (detail::read_number(text, v) != std::errc{}) return std::nullopt;
-        return try_from(v);
+        return parse<10>(text);
     }
     // A null pointer fails too: Port::parse(std::getenv("PORT")).
     [[nodiscard]] static constexpr std::optional<Validated> parse(const char* text) requires detail::parsable<T> {
-        return text == nullptr ? std::nullopt : parse(std::string_view(text));
+        return parse<10>(text);
+    }
+    // The base is 10. For an integer it can be 2 to 36: Color::parse<16>("ff8800"),
+    // with no 0x in front. This is one template for all text, and not a default for Base
+    // in the two functions above: with that, Clang 21 crashes on parse(5).
+    template <int Base, detail::number_text U>
+    [[nodiscard]] static constexpr std::optional<Validated> parse(const U& text) requires detail::parsable<T, Base> {
+        T v{};
+        if (detail::read_number<Base>(detail::text_in(text), v) != std::errc{}) return std::nullopt;
+        return try_from(v);
     }
 
     // The reason that parse(text) fails, or std::nullopt if it does not:
     // "value \"abc\": expected a whole number". If the text is a number, this is
     // violation() of the number: "value 5000: expected <= 1000".
-    [[nodiscard]] static constexpr std::optional<std::string> parse_violation(std::string_view text)
-        requires detail::parsable<T>
-    {
-        T v{};
-        return unreadable<hides<T>>(text, v);
+    [[nodiscard]] static constexpr std::optional<std::string> parse_violation(std::string_view text) requires detail::parsable<T> {
+        return parse_violation<10>(text);
     }
-    [[nodiscard]] static constexpr std::optional<std::string> parse_violation(const char* text)
-        requires detail::parsable<T>
-    {
-        T v{};
-        return unreadable<hides<T>>(text, v);
+    [[nodiscard]] static constexpr std::optional<std::string> parse_violation(const char* text) requires detail::parsable<T> {
+        return parse_violation<10>(text);
     }
     // For validated text. The message must not show it if it has the rule Secret.
     template <detail::validated_text U>
+    [[nodiscard]] static constexpr std::optional<std::string> parse_violation(const U& text) requires detail::parsable<T> {
+        return parse_violation<10>(text);
+    }
+    template <int Base, detail::number_text U>
     [[nodiscard]] static constexpr std::optional<std::string> parse_violation(const U& text)
-        requires detail::parsable<T>
+        requires detail::parsable<T, Base>
     {
         T v{};
-        return unreadable<hides<U>>(detail::text_in(text), v);
+        return unreadable<hides<U>, Base>(detail::text_in(text), v);
     }
 
     // The reason for a failure, with no exception. Runs the rules in order
@@ -1145,18 +1159,26 @@ public:
     [[nodiscard]] static constexpr std::expected<Validated, std::string> parse_check(std::string_view text)
         requires detail::parsable<T>
     {
-        return parsed<hides<T>>(text);
+        return parse_check<10>(text);
     }
     [[nodiscard]] static constexpr std::expected<Validated, std::string> parse_check(const char* text)
         requires detail::parsable<T>
     {
-        return parsed<hides<T>>(text);
+        return parse_check<10>(text);
     }
     template <detail::validated_text U>
     [[nodiscard]] static constexpr std::expected<Validated, std::string> parse_check(const U& text)
         requires detail::parsable<T>
     {
-        return parsed<hides<U>>(detail::text_in(text));
+        return parse_check<10>(text);
+    }
+    template <int Base, detail::number_text U>
+    [[nodiscard]] static constexpr std::expected<Validated, std::string> parse_check(const U& text)
+        requires detail::parsable<T, Base>
+    {
+        T v{};
+        if (auto reason = unreadable<hides<U>, Base>(detail::text_in(text), v)) return std::unexpected(std::move(*reason));
+        return Validated{v, already_checked{}};
     }
 #endif
 

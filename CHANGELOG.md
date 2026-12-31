@@ -23,6 +23,8 @@ next version.
 
 - `Satisfies` takes a member function or a data member of a class:
   `Satisfies<&Order::is_paid, "a paid order">`.
+- `parse`, `parse_violation` and `parse_check` take a base for an integer:
+  `Color::parse<16>("ff8800")`.
 - `CharactersIs`, `CharactersAtLeast`, `CharactersAtMost` and `CharactersBetween` count the
   characters in UTF-8 text. The size rules count bytes. Each one has a `Var` form. See
   [docs/rules.md](docs/rules.md#characters-and-bytes).

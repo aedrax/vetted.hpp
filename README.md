@@ -175,6 +175,18 @@ its own throws.
 class` over one. The whole text must be the number: `" 250"`, `"+250"` and
 `"250 items"` fail. For a `double`, libc++ needs version 20.
 
+The base is 10, so `"0755"` is 755. For an integer you can give another one, from 2 to
+36. The text has no `0x` in front:
+
+```cpp
+using Color = Validated<uint32_t, AtMost<0xFFFFFFu>>;
+
+auto orange = Color::parse<16>("ff8800");
+auto reason = Color::parse_violation<16>("0x1F");   // "value \"0x1F\": expected a whole number >= 0 in base 16"
+```
+
+In a template, write `V::template parse<16>(text)`.
+
 A null `const char*` fails like any other bad value, so
 `Port::parse(std::getenv("PORT"))` and `Name::try_from(std::getenv("USER"))` are
 safe if the variable is not set. The message is `value: expected not null`. This

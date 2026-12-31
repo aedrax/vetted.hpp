@@ -386,6 +386,51 @@ void test_parse_reason() {
 #endif
 }
 
+// A number in another base.
+template <typename V, int Base>
+concept ParsesIn = requires { V::template parse<Base>("1"); V::template parse_violation<Base>("1"); };
+static_assert(ParsesIn<Quantity, 2> && ParsesIn<Quantity, 16> && ParsesIn<Quantity, 36> && ParsesIn<Quantity, 10>);
+static_assert(!ParsesIn<Quantity, 0> && !ParsesIn<Quantity, 1> && !ParsesIn<Quantity, 37> && !ParsesIn<Quantity, -16>);
+static_assert(!ParsesIn<Validated<double>, 16> && !ParsesIn<Name, 16>);
+// An argument that is not text. Clang 21 crashes here if there are two templates for text.
+template <typename V, typename Text>
+concept Reads = requires(const Text& text) { V::parse(text); } || requires(const Text& text) { V::parse_violation(text); } ||
+                 requires(const Text& text) { V::template parse<16>(text); } || requires(const Text& text) { V::template parse_violation<16>(text); };
+static_assert(!Reads<Quantity, int> && !Reads<Quantity, std::optional<std::string>> && !Reads<Quantity, Quantity>);
+static_assert(!Reads<Validated<double>, double> && Reads<Quantity, char[3]> && Reads<Quantity, std::nullptr_t>);
+enum class Pixel : uint8_t { red = 0x1F };
+
+void test_parse_base() {
+    using Color = Validated<uint32_t, AtMost<0xFFFFFFu>>;
+    CHECK(Color::parse<16>("ff8800") == Color{0xFF8800u} && Color::parse<16>("FF8800") == Color{0xFF8800u} && Color::parse<2>("101") == Color{5u});
+    CHECK(Validated<int>::parse<8>("0755") == Validated<int>{493} && Validated<int>::parse("0755") == Validated<int>{755});
+    CHECK(Validated<int>::parse<16>("-1f") == Validated<int>{-31} && Validated<Pixel>::parse<16>("1f")->get() == Pixel::red);
+    CHECK(!Color::parse<16>("0x1F") && !Color::parse<16>("fg") && !Color::parse<8>("8") && !Color::parse<16>("") && !Color::parse<16>("1ffffff"));
+    CHECK(Color::parse_violation<16>("fg") == "value \"fg\": expected a whole number >= 0 in base 16");
+    CHECK(Quantity::parse_violation<2>("12") == "value \"12\": expected a whole number in base 2");
+    CHECK(Quantity::parse_violation<16>("ffff") == "value \"ffff\": expected representable in a signed 16-bit integer");
+    CHECK(Quantity::parse_violation<16>("fff") == "value 4095: expected <= 1000" && !Quantity::parse_violation<16>("ff"));
+    const char* const unset = nullptr;
+    CHECK(!Color::parse<16>(unset) && Color::parse_violation<16>(unset) == "value: expected not null");
+    CHECK(Color::parse<16>(std::string("ff")) == Color{255u} && Color::parse<16>(Name{"ff"}) == Color{255u} && !Color::parse_violation<16>(Name{"ff"}));
+    CHECK(Color::parse_violation<16>(Validated<std::string, Secret>{"0x1F"}) == "value: expected a whole number >= 0 in base 16");
+    CHECK(KeyPin::parse_violation<16>("12x4") == "value: expected a whole number in base 16");
+    struct Whole : std::string {   // not up to the '\0' only
+        using std::string::string;
+        operator const char*() const { return c_str(); }
+    };
+    CHECK(!Color::parse<16>(Whole("1f\0z", 4)) && Color::parse<16>(Whole("1f")) == Color{31u});
+    struct Digits { operator const char*() const { return "11"; } };
+    CHECK(Color::parse<16>(Digits{}) == Color{17u} && Color::parse(Digits{}) == Color{11u} && Color::parse({"123", 2}) == Color{12u});
+    // A pointer to the one for base 10 is as before.
+    std::optional<Quantity> (*const parse)(std::string_view) = &Quantity::parse;
+    CHECK(parse("250") == Quantity{250});
+#if defined(__cpp_lib_expected)
+    CHECK(Color::parse_check<16>("ff") == Color{255u} && Color::parse_check<16>("fg").error() == Color::parse_violation<16>("fg"));
+    CHECK(Color::parse_check<16>(unset).error() == "value: expected not null" && Color::parse_check<16>(Name{"ff"}) == Color{255u});
+#endif
+}
+
 // ---------------------------------------------------------------------------
 // 7. A container and text read like their T
 // ---------------------------------------------------------------------------
@@ -966,6 +1011,7 @@ int main() {
     test_element();
     test_parse();
     test_parse_reason();
+    test_parse_base();
     test_container();
     test_join();
     test_which_rule();
