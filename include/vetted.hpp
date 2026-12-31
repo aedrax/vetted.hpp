@@ -1251,10 +1251,10 @@ public:
 
     // The same for a number as text. If the text is not a number, `rule` is a ReadsAs<T>.
     // If T cannot hold the number, it is a FitsIn<T>, or a ReadsAs<T> for a floating-point T.
-    static constexpr void for_each_parse_violation(std::string_view text, auto&& visit) requires detail::parsable<T> {
-        for_each_parse_violation<10>(text, visit);
-    }
-    static constexpr void for_each_parse_violation(const char* text, auto&& visit) requires detail::parsable<T> {
+    // This is one template for all text: with one function for a std::string_view and one for
+    // a const char*, Clang 21 crashes on for_each_parse_violation(5, visit).
+    template <detail::number_text U>
+    static constexpr void for_each_parse_violation(const U& text, auto&& visit) requires detail::parsable<T> {
         for_each_parse_violation<10>(text, visit);
     }
     template <int Base, detail::number_text U>

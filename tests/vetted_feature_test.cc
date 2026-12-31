@@ -1090,6 +1090,14 @@ std::string text_codes(const auto& text) {
     return codes;
 }
 
+// An argument that is not text is an error. Clang 21 crashed here with more than one function for text.
+template <typename V, typename Text>
+concept ReadsEvery = requires(const Text& text) { V::parse_violations(text); } ||
+                     requires(const Text& text) { V::for_each_parse_violation(text, [](auto) {}); } ||
+                     requires(const Text& text) { V::template for_each_parse_violation<16>(text, [](auto) {}); };
+static_assert(!ReadsEvery<EvenQuantity, int> && !ReadsEvery<EvenQuantity, std::optional<std::string>> && !ReadsEvery<EvenQuantity, EvenQuantity>);
+static_assert(ReadsEvery<EvenQuantity, char[3]> && ReadsEvery<EvenQuantity, std::nullptr_t> && !ReadsEvery<Name, char[3]>);
+
 // The new functions agree with the ones for the first problem, and with those for a number.
 template <typename V, int Base = 10>
 void test_every_problem(const auto& text) {
