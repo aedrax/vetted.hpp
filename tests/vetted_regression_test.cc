@@ -1530,7 +1530,29 @@ void test_other_parameter() {
 }
 
 // ---------------------------------------------------------------------------
-// 27. A rule cannot change the value. try_from let it, so the text could be empty after
+// 27. FitsInBitsVar with a variable that is not a plain number. It did not compile.
+// ---------------------------------------------------------------------------
+
+struct FieldWidth : Validated<int, Positive> { using Validated::Validated; };
+enum OldWidth { kNibble = 4 };
+inline Validated<int, Positive> field_bits{5};
+inline std::atomic<Validated<int, Positive>> live_bits{Validated<int, Positive>{5}};
+inline constexpr FieldWidth header_bits{5};
+inline OldWidth old_bits = kNibble;
+
+static_assert(FitsInBitsVar<header_bits>::passes(31) && !FitsInBitsVar<header_bits>::passes(32));
+
+void test_bits() {
+    using Field = Validated<int, FitsInBitsVar<field_bits>>;
+    CHECK(Field::try_from(31) && Field::violation(32) == "value 32: expected representable in 5 bits");
+    field_bits = Validated<int, Positive>{6};
+    CHECK(Field::try_from(32) && !Field::try_from(64) && !Field::try_from(-1));
+    CHECK((Validated<int, FitsInBitsVar<live_bits>>::violation(32) == "value 32: expected representable in 5 bits"));
+    CHECK((Validated<int, FitsInBitsVar<old_bits>>::try_from(15) && !Validated<int, FitsInBitsVar<old_bits>>::try_from(16)));
+}
+
+// ---------------------------------------------------------------------------
+// 28. A rule cannot change the value. try_from let it, so the text could be empty after
 // NonEmpty.
 // ---------------------------------------------------------------------------
 
@@ -1579,6 +1601,7 @@ int main() {
     test_bool();
     test_array();
     test_other_parameter();
+    test_bits();
     test_const_value();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;

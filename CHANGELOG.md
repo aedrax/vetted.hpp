@@ -79,6 +79,7 @@ the changes up to the next version.
 - GCC and Clang give no warning (`-Wsign-conversion`, `-Wdouble-promotion`) about the header if
   a rule passes a `char` to a function that takes an `unsigned char`, as those in `<cctype>` do,
   or a `float` to one that takes a `double`.
+- `FitsInBitsVar` takes a variable that is a `Validated` or an enum. The other `Var` rules did.
 - `try_from` does not compile with a rule that can change the value:
   `passes(std::string& text)`. It let the rule do that after the rules before it had run. The
   constructor did not compile before either.

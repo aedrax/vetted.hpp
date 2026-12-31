@@ -3028,7 +3028,7 @@ template <auto& Bits>
 struct FitsInBitsVar {
     static constexpr bool passes(detail::bit_field auto value) {
         const auto v = detail::bare(value);
-        const auto n = detail::current(Bits);
+        const auto n = +detail::current(Bits);   // the number of a Validated or of an enum
         constexpr auto d = std::numeric_limits<unsigned long long>::digits;
         if (std::cmp_less(n, 0)) return false;
         if (std::cmp_greater_equal(n, d)) {
