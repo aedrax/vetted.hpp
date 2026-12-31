@@ -77,7 +77,7 @@ if(VETTED_BUILD_TESTS)
     enable_testing()
     # The warnings that a strict consumer uses. The header must give none.
     if(MSVC)
-        set(VETTED_STRICT_FLAGS /W4 /utf-8 /Zc:__cplusplus)
+        set(VETTED_STRICT_FLAGS /W4 /WX /utf-8 /Zc:__cplusplus)
         set(VETTED_NO_EXCEPTIONS_FLAGS /EHs-c- /D_HAS_EXCEPTIONS=0)
         set(VETTED_FAST_MATH_FLAGS /fp:fast)
     else()

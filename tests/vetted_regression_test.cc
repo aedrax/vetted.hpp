@@ -533,7 +533,7 @@ void test_safe_messages() {
     CHECK(Euros{Cents{1234}} == 12.34 && Euros::try_from(Cents{1234}) == 12.34 && Euros::violation(Cents{2500}) == Euros::violation(25.0));
     CHECK(Euros{SecretCents{1234}} == 12.34 && Euros::violation(SecretCents{2500}) == "value: expected <= 20");
     CHECK(Euros::try_from(Decimal{"12.5"}) == 12.5 && !Euros::try_from(Decimal{"25"}));
-    CHECK(vetted::describe_value(Digit{7}) == "value 7" && Euros{Digit{7}} == 7.0 && Digit{17}.get(10) == 7);
+    CHECK(vetted::describe_value(Digit{7}) == "value 7" && Euros(Digit{7}) == 7.0 && Digit{17}.get(10) == 7);
     CHECK(Small::parse(Numbered<>{"#7"}) == 7 && Small::parse_violation(Numbered<>{"#7"}) == std::nullopt);
     CHECK(Small::parse(Numbered<Secret>{"#7"}) == 7 && Small::parse_violation(Numbered<Secret>{"#7"}) == std::nullopt);
     CHECK(Small::parse_violation(Numbered<Secret>{"#77"}) == "value: expected <= 10");

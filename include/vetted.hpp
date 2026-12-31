@@ -390,7 +390,7 @@ std::string to_text(const V& v) {
 #if defined(__cpp_lib_format)
     if constexpr (std::is_floating_point_v<V>) {
         return std::format("{}", v);
-    }
+    } else
 #endif
     if constexpr (has_secret<V>) {
         return "(secret)";
@@ -657,7 +657,7 @@ constexpr bool representable(N n) {
         // largest U. It is a power of two, so it is exact.
         using F = std::common_type_t<N, double>;
         constexpr F first = static_cast<F>((std::numeric_limits<U>::min)());
-        constexpr F end   = static_cast<F>((std::numeric_limits<U>::max)() / 2 + 1) * 2;
+        constexpr F end   = static_cast<F>(+(std::numeric_limits<U>::max)() / 2 + 1) * 2;   // + for a bool
         const F f = static_cast<F>(n);
         return f >= first && f < end && static_cast<F>(static_cast<U>(f)) == f;
     }
@@ -792,10 +792,14 @@ class Validated {
     // Stops if NotNull fails, because the rules after it read through the pointer.
     template <typename... Proven>
     static constexpr void visit_failures(const T& v, auto&& visit) {
-        [[maybe_unused]] const auto stops = [&]<typename Rule>(std::type_identity<Rule> type) {
-            if (one_of<Rule, Proven...> || Rule::passes(v)) return false;
-            visit(type);
-            return std::is_same_v<Rule, NotNull>;
+        [[maybe_unused]] const auto stops = [&]<typename Rule>([[maybe_unused]] std::type_identity<Rule> type) {
+            if constexpr (one_of<Rule, Proven...>) {
+                return false;
+            } else {
+                if (Rule::passes(v)) return false;
+                visit(type);
+                return std::is_same_v<Rule, NotNull>;
+            }
         };
         static_cast<void>((stops(std::type_identity<Rules>{}) || ...));
     }
@@ -1120,10 +1124,9 @@ public:
     // Non-throwing narrowing. Runs only the rules the other type lacks.
     template <RuleFor<T>... Proven>
     [[nodiscard]] static constexpr std::optional<Validated> try_from(Validated<T, Proven...> other) {
-        if (((one_of<Rules, Proven...> || Rules::passes(other.get())) && ...)) {
-            return Validated{std::move(other.value_), already_checked{}};
-        }
-        return std::nullopt;
+        const bool passed = ((one_of<Rules, Proven...> || Rules::passes(other.get())) && ...);
+        if (!passed) return std::nullopt;
+        return Validated{std::move(other.value_), already_checked{}};
     }
 
     constexpr const T& get() const VETTED_LIFETIMEBOUND { return value_; }
