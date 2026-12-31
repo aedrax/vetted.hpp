@@ -338,7 +338,15 @@ int main() {
     show("WebhookUrl{\"https://example.org/hooks\"}", [] { return WebhookUrl{"https://example.org/hooks"}; });
     show("WebhookUrl{\"http://example.org/hooks\"}",  [] { return WebhookUrl{"http://example.org/hooks"}; });
     show("WebhookUrl{\"example.org/hooks\"}",         [] { return WebhookUrl{"example.org/hooks"}; });
-
+    show("SearchTerm{\"green tea\"}", [] { return SearchTerm{"green tea"}; });
+    show("SearchTerm{\"   \"}",       [] { return SearchTerm{"   "}; });
+    show("LogLevel{\"info\"}",        [] { return LogLevel{"info"}; });
+    show("LogLevel{\"loud\"}",        [] { return LogLevel{"loud"}; });
+    show("WorkerCount{\"auto\"}",     [] { return WorkerCount{"auto"}; });
+    show("WorkerCount{\"16\"}",       [] { return WorkerCount{"16"}; });
+    show("WorkerCount{\"many\"}",     [] { return WorkerCount{"many"}; });
+    show("CustomerId{1024}",          [] { return CustomerId{1024}; });
+    show("CustomerId{0}",             [] { return CustomerId{0}; });
 
     std::cout << "\n== Rules against a variable ==\n";
     // The rule reads the variable when the value is built, and never again.

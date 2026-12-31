@@ -94,6 +94,14 @@ using ApiHost      = Validated<std::string_view, Hostname>;
 using ServerAddress= Validated<std::string_view, IpAddress>;                     // IPv4 or IPv6
 using ContactEmail = Validated<std::string_view, EmailAddress>;
 using WebhookUrl   = Validated<std::string_view, Url, StartsWith<"https://">>;
+using SearchTerm   = Validated<std::string_view, NotBlank>;                      // "   " finds nothing
+using LogLevel     = Validated<std::string_view, InText<"debug", "info", "error">>;
+using WorkerCount  = Validated<std::string_view, AnyOf<InText<"auto">, ReadsAs<uint16_t>>>;  // stays text
+
+// The same rules, and two types that do not mix.
+using CustomerId   = Validated<int64_t, Positive, Tag<"customer">>;
+using InvoiceId    = Validated<int64_t, Positive, Tag<"invoice">>;
+static_assert(!std::is_convertible_v<CustomerId, InvoiceId>);
 
 // Settings that an operator changes while the shop runs. A Var rule takes a
 // reference to a variable and reads it when a value is built. The variable
