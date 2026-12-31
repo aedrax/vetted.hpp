@@ -1490,6 +1490,25 @@ void test_bool() {
     CHECK(detail::to_text(1) == "1" && detail::to_text(OneItem{}) == "1" && detail::to_text(std::integral_constant<int, 1>{}) == "1");
 }
 
+// ---------------------------------------------------------------------------
+// 25. InVar with a plain array. It did not compile with MSVC.
+// ---------------------------------------------------------------------------
+
+inline constexpr int shirt_sizes[] = {38, 40, 42};
+inline constexpr const char* shirt_colors[] = {"red", "blue"};
+inline int open_doors[] = {7};
+
+static_assert(InVar<shirt_sizes>::passes(40) && !InVar<shirt_sizes>::passes(41) && NotInVar<shirt_sizes>::passes(41));
+
+void test_array() {
+    using ShirtSize = Validated<int, InVar<shirt_sizes>>;
+    CHECK(ShirtSize::try_from(42) && ShirtSize::violation(41) == "value 41: expected one of {38 40 42}");
+    CHECK(Validated<std::string, InVar<shirt_colors>>::violation("pink") == "value \"pink\": expected one of {\"red\" \"blue\"}");
+    CHECK(Validated<int, NotInVar<open_doors>>::violation(7) == "value 7: expected not one of {7}");
+    open_doors[0] = 8;
+    CHECK(Validated<int, NotInVar<open_doors>>::try_from(7));
+}
+
 }  // namespace
 
 int main() {
@@ -1520,6 +1539,7 @@ int main() {
     test_not_null_inside();
     test_only_chars();
     test_bool();
+    test_array();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

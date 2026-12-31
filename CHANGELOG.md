@@ -70,6 +70,8 @@ the changes up to the next version.
   `AllOf`, `Each` and `Either` too. It can also return a `std::string_view`.
 - `OnlyChars` and `OnlyCharsVar` with a character outside ASCII compare whole characters.
   They compared bytes, so `OnlyChars<"é€">` accepted `Â`, and half of an `é`.
+- `InVar` and `NotInVar` with a plain array compile with MSVC:
+  `inline constexpr int sizes[] = {38, 40, 42};`.
 
 ## 0.7.1 - 2026-12-31
 

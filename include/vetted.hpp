@@ -2942,6 +2942,11 @@ concept finds = requires(const C& c, const V& v) {
     c.find(v) == c.end();
 };
 
+// The container of an InVar. MSVC does not compile a `for` over the template argument itself
+// if that is an array: `inline constexpr int sizes[] = {1, 2, 5};`.
+template <typename C>
+constexpr C& list_of(C& container) { return container; }
+
 // The most bytes of a list of values that a message shows, before the last one.
 inline constexpr std::size_t shown_list_bytes = 500;
 
@@ -3055,14 +3060,14 @@ struct InVar {
             if (found == Allowed.end()) return false;
             if (detail::equal(v, detail::listed<C, V>(*found))) return true;
         }
-        for (const auto& a : Allowed) {
+        for (const auto& a : detail::list_of(Allowed)) {
             if (detail::equal(v, detail::listed<C, V>(a))) return true;
         }
         return false;
     }
     static std::string requirement() {
         std::string s = "one of {";
-        for (const auto& a : Allowed) {
+        for (const auto& a : detail::list_of(Allowed)) {
             if (s.size() > detail::shown_list_bytes) {
                 s += "... ";
                 if constexpr (requires { std::size(Allowed); }) s += "(" + std::to_string(std::size(Allowed)) + " values) ";
