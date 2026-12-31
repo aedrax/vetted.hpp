@@ -70,6 +70,8 @@ the changes up to the next version.
   `AllOf`, `Each` and `Either` too. It can also return a `std::string_view`.
 - `OnlyChars` and `OnlyCharsVar` with a character outside ASCII compare whole characters.
   They compared bytes, so `OnlyChars<"é€">` accepted `Â`, and half of an `é`.
+- GCC and Clang give no warning (`-Wshadow`) about the header if your program has a global
+  variable with a name such as `text` or `prefix`.
 - `InVar` and `NotInVar` with a plain array compile with MSVC:
   `inline constexpr int sizes[] = {38, 40, 42};`.
 

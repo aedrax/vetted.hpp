@@ -36,10 +36,14 @@
 #endif
 #define check(condition) do { if (!(condition)) return 2; } while (0)
 
-// Local names in the header. MSVC warns about each global one, if the header lets it.
-[[maybe_unused]] constexpr int ch = 1, found = 1, limit = 1, mark = 1, separator = 1;
+// Local names in the header. MSVC warns about each global one, if the header lets it. So do
+// GCC and Clang with -Wshadow, and GCC 13 also about a global one that comes later.
+[[maybe_unused]] constexpr int ch = 1, found = 1, limit = 1, mark = 1, separator = 1, lead = 1, text = 1, v = 1;
 
 #include <vetted.hpp>
+
+[[maybe_unused]] inline std::string prefix = "SKU-", suffix = "1", part = "-", allowed = "SKU-1", reason, type, s;
+[[maybe_unused]] constexpr int lo = 1, hi = 1, b = 1, c = 1;
 
 using namespace vetted;
 
@@ -53,6 +57,8 @@ int main() {
     check(Count::parse("5"));
     using Host = Validated<std::string_view, Hostname, NotBlank, NotInText<"a", "b">>;
     check(Host::try_from("a.com") && Host::violation("a"));
+    using Sku = Validated<std::string, Utf8, StartsWithVar<prefix>, EndsWithVar<suffix>, ContainsVar<part>, OnlyCharsVar<allowed>>;
+    check(Sku::try_from("SKU-11") && Sku::violations("ABC").size() == 4);
 #if defined(__cpp_lib_expected)
     check((Count::check)(5) && !(Count::check)(0) && !Count::parse_check("0"));
 #endif

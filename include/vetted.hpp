@@ -73,10 +73,15 @@
 #define VETTED_LIFETIMEBOUND
 #endif
 
-// MSVC with /W4 warns about a local name in this file if you have a global one like it.
+// MSVC with /W4, and GCC and Clang with -Wshadow, warn about a local name in this file if you
+// have a global one like it. GCC 13 and older do so for a global one after this file too.
 #if defined(_MSC_VER)
 #pragma warning(push)
 #pragma warning(disable : 4459)
+#endif
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wshadow"
 #endif
 
 namespace vetted {
@@ -3390,6 +3395,9 @@ struct std::formatter<vetted::Validated<T, Rules...>, Char> : std::formatter<T, 
 
 #if defined(_MSC_VER)
 #pragma warning(pop)
+#endif
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
 #endif
 
 // ============================================================================
