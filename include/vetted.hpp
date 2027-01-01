@@ -396,7 +396,9 @@ public:
     constexpr utf8_text(const V& v) {
         const std::u8string_view s = v;
         const char* bytes = nullptr;
-        if (std::is_constant_evaluated()) {
+        // Not the one of std::. Without optimization, GCC would keep the operator new and delete in
+        // the program, and a program with no C++ runtime library would not link.
+        if (__builtin_is_constant_evaluated()) {
             copy_ = new char[s.size() + 1];
             for (std::size_t i = 0; i < s.size(); ++i) copy_[i] = std::bit_cast<char>(s[i]);
             bytes = copy_;
@@ -410,7 +412,7 @@ public:
     utf8_text(const utf8_text&) = delete;
     utf8_text& operator=(const utf8_text&) = delete;
     constexpr ~utf8_text() {
-        if (std::is_constant_evaluated()) delete[] copy_;
+        if (__builtin_is_constant_evaluated()) delete[] copy_;
     }
 };
 
@@ -2675,14 +2677,15 @@ constexpr bool is_utf8(It it, It end) {
 constexpr std::size_t character_size(std::string_view s) {
     const auto lead = static_cast<unsigned char>(s[0]);
     const std::size_t size = lead < 0xC0 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
-    const std::string_view character = s.substr(0, size);
-    return character.size() == size && is_utf8(character.begin(), character.end()) ? size : 1;
+    if (s.size() < size) return 1;
+    const std::string_view character(s.data(), size);
+    return is_utf8(character.begin(), character.end()) ? size : 1;
 }
 
 constexpr bool has_character(std::string_view s, std::string_view character) {
     while (!s.empty()) {
         const std::size_t size = character_size(s);
-        if (s.substr(0, size) == character) return true;
+        if (std::string_view(s.data(), size) == character) return true;
         s.remove_prefix(size);
     }
     return false;
@@ -2696,7 +2699,7 @@ constexpr bool only_characters(std::string_view s, std::string_view allowed) {
     if (ascii) return s.find_first_not_of(allowed) == std::string_view::npos;
     while (!s.empty()) {
         const std::size_t size = character_size(s);
-        if (!has_character(allowed, s.substr(0, size))) return false;
+        if (!has_character(allowed, std::string_view(s.data(), size))) return false;
         s.remove_prefix(size);
     }
     return true;

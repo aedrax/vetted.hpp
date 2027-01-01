@@ -29,17 +29,21 @@ the changes up to the next version.
   view and the other one a `std::span`: `show(std::wstring_view{title})`. And a string does not
   take the value in braces: write `return title;` and not `return {title};`. A call with braces,
   `show({title})`, can also be ambiguous, or choose an overload for a list of views.
+- A validated `std::wstring`, `std::u8string` or other string joins with `+` now, and the result
+  is a plain string. So `title + L"!"` can take that `+` and not an `operator+` of your own.
 - `passes` of a text rule takes a type of the header, and not a `std::string_view`. So a
   `bool (*)(std::string_view)` cannot point to `Hostname::passes`. Use a `std::function` or a
   lambda.
 - A text rule cannot read a class of your own that converts to every type, or one that converts
   to a view that owns its text. The first is usually an error. For the second, the rule reads
-  text that is gone, and no compiler warns. Give the rule a `std::string`. A class with an
-  `operator std::string_view` works as before.
-- `try_from` does not compile with a rule that can change the value, such as one with
-  `passes(std::string& text)`. The constructor did not before either. The rule could change the
-  value after the other rules had run: write `passes(const std::string& text)`. With
-  `passes(auto& v)`, the rule compiles, and calls the `const` version of a member function.
+  text that is gone, and no compiler warns. Give the rule a `std::string`. A class with a
+  `const` `operator std::string_view` works as before.
+- `try_from` does not compile with a rule that can change the value: one with
+  `passes(std::string& text)`, or one with `passes(std::span<int> list)` for a
+  `std::vector<int>`. The constructor did not before either. The rule could change the value
+  after the other rules had run: write `passes(const std::string& text)`. With
+  `passes(auto& v)`, the `v` is `const` now, so the rule cannot call a member function that is
+  not `const`.
 - The new rules (`ReadsAs`, and `CharactersIs`, `CharactersAtLeast`, `CharactersAtMost` and
   `CharactersBetween`, also with `Var`) can have the name of a rule of your own. With
   `using namespace vetted;` outside a namespace, that name is then ambiguous. Put your rule in a
