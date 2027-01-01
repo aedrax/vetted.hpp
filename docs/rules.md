@@ -250,9 +250,10 @@ For a `Validated<const char*, ...>`, put `NotNull` first, so the text rules neve
 read through a null pointer. A `Validated<std::string, ...>` or a
 `Validated<std::string_view, ...>` checks this by itself.
 
-`In` and `InVar` compare a `const char*` with the names in their list as text. The other
+`In` and `InVar` compare a `const char*` with a list of `const char*` as text. The other
 rules, such as `Sorted`, `Unique` and `AtMostVar`, compare two C strings as C++ does: by
-address. For text, use a `std::string_view`.
+address. So does `InVar` with a list of arrays, such as `char names[][6]`. For text, use a
+`std::string_view`.
 
 ## Characters and bytes
 
@@ -356,7 +357,7 @@ keys: `Validated<std::string, InVar<prices>>` is the name of something that has 
 
 `InVar` finds the value in a set or a map by its key, if the
 keys have the type `T`. It reads any other container from the start, so use a
-set for a list with thousands of values, and not a set of `const char*`. The message shows the first 500 bytes of a
+set for a list with thousands of values, but not one of `const char*`. The message shows the first 500 bytes of a
 long list, and then the number of values: `one of {1 2 3 ... (100000 values)}`.
 
 Things to know:

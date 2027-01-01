@@ -40,9 +40,9 @@ the changes up to the next version.
   `const` `operator std::string_view` works as before.
 - `In`, `NotIn`, `InVar` and `NotInVar` compare a `const char*` with a list of `const char*` as
   text. They compared the addresses, so a name from outside was never in the list. If the value
-  is not in a `std::set<const char*>`, they read the whole set now: use a set of `std::string`
-  for a long list. The other rules, such as `Sorted`, `Unique` and `AtMostVar`, still compare
-  addresses, because a `const char*` can be a position in a buffer.
+  is not in a `std::set<const char*>`, they read the whole set now. For a long list, use
+  `std::string` for the value and for the set. The other rules, such as `Sorted`, `Unique` and
+  `AtMostVar`, still compare addresses, because a `const char*` can be a position in a buffer.
 - `NotNull` does not take a `std::optional` or a `std::expected`. It accepted an empty one,
   because an empty one is not null. Write `std::optional<Validated<Account*, NotNull>>`.
 - `try_from` does not compile with a rule that can change the value: one with

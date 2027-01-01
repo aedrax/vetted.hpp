@@ -1433,6 +1433,15 @@ static_assert(!takes_not_null<Validated<std::string_view, NonEmpty>> && !takes_n
 static_assert(!takes_not_null<std::string> && !takes_not_null<std::string_view> && !takes_not_null<std::wstring_view>);
 static_assert(RuleFor<NotNull, const char*> && RuleFor<NotNull, std::function<int()>> && RuleFor<Each<NotNull>, std::vector<const char*>>);
 
+// A handle of a program can have a has_value() too. It is not a std::optional.
+struct Handle {
+    int* p = nullptr;
+    bool has_value() const { return p != nullptr; }
+    int& value() const { return *p; }
+    constexpr bool operator==(std::nullptr_t) const { return p == nullptr; }
+};
+static_assert(!NotNull::passes(Handle{}));
+
 // Every function of the type.
 }  // namespace
 template class vetted::Validated<std::function<void()>, Named<NotNull, "a callback">>;
@@ -1588,7 +1597,6 @@ struct TextLess {
     bool operator()(const char* a, const char* b) const { return std::string_view(a) < b; }
 };
 inline const char* const blocked[] = {"root", "admin"};
-inline constexpr char blocked_arrays[][6] = {"root", "admin"};
 inline std::set<const char*> blocked_set{"root", "admin"};
 inline std::set<const char*, TextLess> blocked_text_set{"root", "admin"};
 inline std::map<const char*, int> blocked_map{{"root", 1}};
@@ -1609,14 +1617,13 @@ void test_blocked() {
 
 void test_c_strings() {
     test_blocked<blocked>();
-    test_blocked<blocked_arrays>();
     test_blocked<blocked_set>();
     test_blocked<blocked_text_set>();
     test_blocked<blocked_map>();
     const std::string color = "red", part = "re";
     CHECK((In<red, green>::passes(color.c_str()) && !In<red, green>::passes(part.c_str()) && !NotIn<green, red>::passes(color.c_str())));
     char name[] = "root";
-    CHECK(!NotInVar<blocked>::passes(+name) && !NotInVar<blocked_arrays>::passes(+name));
+    CHECK(!NotInVar<blocked>::passes(+name) && !NotInVar<blocked_set>::passes(+name));
 
     // Buffers, and positions in one
     CHECK(InVar<buffers>::passes(+buffer) && !InVar<buffers>::passes(+other_buffer));
@@ -1672,6 +1679,30 @@ bool sorted_stream(const char* text) {
     return Sorted::passes(std::ranges::subrange<It>(It(in), It()));
 }
 
+struct Shape {   // a copy of a Shape alone gives another area
+    virtual ~Shape() = default;
+    virtual int area() const { return 0; }
+    bool operator<(const Shape& other) const { return area() < other.area(); }
+};
+struct Square : Shape {
+    int side;
+    explicit Square(int s) : side(s) {}
+    int area() const override { return side * side; }
+};
+struct Shapes {
+    std::vector<std::unique_ptr<Shape>> list;
+    struct It {
+        const std::unique_ptr<Shape>* p;
+        explicit It(const std::unique_ptr<Shape>* pointer) : p(pointer) {}   // no default constructor
+        const Shape& operator*() const { return **p; }
+        It& operator++() { ++p; return *this; }
+        It operator++(int) { It old = *this; ++p; return old; }
+        bool operator==(const It&) const = default;
+    };
+    It begin() const { return It(list.data()); }
+    It end() const { return It(list.data() + list.size()); }
+};
+
 void test_sorted_stream() {
     using Characters = std::istreambuf_iterator<char>;
     using Numbers = std::istream_iterator<int>;
@@ -1680,6 +1711,10 @@ void test_sorted_stream() {
     CHECK(Sorted::passes(Once{&up}) && !Sorted::passes(Once{&down}));
     std::vector<std::string> lines{"a long line that is not in the string itself", "b"};
     CHECK(Sorted::passes(Drain<std::string>{&lines}) && lines[0].size() == 44 && lines[1] == "b");
+    Shapes shapes;
+    shapes.list.push_back(std::make_unique<Square>(2));
+    shapes.list.push_back(std::make_unique<Square>(1));
+    CHECK(!Sorted::passes(shapes));
     std::vector<std::unique_ptr<int>> pointers(2);
     CHECK(Sorted::passes(Drain<std::unique_ptr<int>>{&pointers}));
     CHECK((sorted_stream<Numbers>("1 2 2 3") && !sorted_stream<Numbers>("1 3 2") && sorted_stream<Numbers>("")));
