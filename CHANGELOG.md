@@ -7,7 +7,7 @@ GitHub has no tag for the versions before 0.5.0, for 0.6.1 and for 0.6.2. For
 those, the date is the day `project()` changed to that version, and the list has
 the changes up to the next version.
 
-## 0.8.0 - 2026-12-31
+## 0.8.0 - 2027-01-01
 
 ### Changes that can break your code
 
