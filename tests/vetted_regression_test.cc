@@ -13,10 +13,12 @@
 #include <filesystem>
 #include <forward_list>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <ratio>
 #include <set>
 #include <span>
@@ -1427,6 +1429,7 @@ static_assert(requires(const Validated<std::unique_ptr<int[]>, NamedNotNull>& p)
 template <typename T>
 constexpr bool takes_not_null = RuleFor<NotNull, T> || RuleFor<Not<NotNull>, T> || RuleFor<AllOf<NotNull, NonEmpty>, T> ||
                                 RuleFor<Each<NotNull>, std::vector<T>>;
+static_assert(!takes_not_null<Validated<std::string_view, NonEmpty>> && !takes_not_null<Validated<std::wstring_view>>);
 static_assert(!takes_not_null<std::string> && !takes_not_null<std::string_view> && !takes_not_null<std::wstring_view>);
 static_assert(RuleFor<NotNull, const char*> && RuleFor<NotNull, std::function<int()>> && RuleFor<Each<NotNull>, std::vector<const char*>>);
 
@@ -1576,6 +1579,64 @@ void test_const_value() {
     CHECK(LongTitle::try_from(Title{"Ann"}) && !LongTitle::try_from(""));
 }
 
+// ---------------------------------------------------------------------------
+// 29. The rules compare two C strings as text. They compared the addresses, so NotInVar
+// accepted a name from its list.
+// ---------------------------------------------------------------------------
+
+struct TextLess {
+    bool operator()(const char* a, const char* b) const { return std::string_view(a) < b; }
+};
+inline const char* const blocked[] = {"root", "admin"};
+inline constexpr char blocked_arrays[][6] = {"root", "admin"};
+inline std::set<const char*> blocked_set{"root", "admin"};
+inline std::set<const char*, TextLess> blocked_text_set{"root", "admin"};
+inline std::map<const char*, int> blocked_map{{"root", 1}};
+inline const char* middle = "m";
+inline char buffer[] = {'a', 'b'}, other_buffer[] = {'a', 'b'};   // no '\0' at the end
+inline std::vector<char*> buffers{buffer};
+using Names = std::vector<const char*>;
+
+template <auto& List>
+void test_blocked() {
+    const std::string name = "root", other = "rooT";   // at an address of their own
+    using User = Validated<const char*, NotNull, NotInVar<List>>;
+    CHECK(!User::try_from(name.c_str()) && User::try_from(other.c_str()) && !User::try_from(nullptr));
+    CHECK(InVar<List>::passes(name.c_str()) && !InVar<List>::passes(other.c_str()));
+}
+
+void test_c_strings() {
+    test_blocked<blocked>();
+    test_blocked<blocked_arrays>();
+    test_blocked<blocked_set>();
+    test_blocked<blocked_text_set>();
+    test_blocked<blocked_map>();
+    const std::string a = "a", b = "b", again = "a";
+    CHECK(!Unique::passes(Names{a.c_str(), b.c_str(), again.c_str()}) && Unique::passes(Names{a.c_str(), b.c_str(), nullptr}));
+    CHECK(Sorted::passes(Names{nullptr, a.c_str(), again.c_str(), b.c_str()}) && !Sorted::passes(Names{b.c_str(), a.c_str()}));
+    CHECK(!Sorted::passes(Names{a.c_str(), nullptr}) && !Unique::passes(Names{nullptr, nullptr}));
+    CHECK(AtMostVar<middle>::passes(a.c_str()) && !AtLeastVar<middle>::passes(a.c_str()) && LessThanVar<middle>::passes(a.c_str()));
+    CHECK(!AtMostVar<middle>::passes("z") && AtLeastVar<middle>::passes("z") && GreaterThanVar<middle>::passes("z"));
+    CHECK(InVar<buffers>::passes(+buffer) && !InVar<buffers>::passes(+other_buffer));   // a char* is an address
+}
+
+// ---------------------------------------------------------------------------
+// 30. Sorted on a stream of characters
+// ---------------------------------------------------------------------------
+
+template <typename It>
+bool sorted_stream(const char* text) {
+    std::istringstream in(text);
+    return Sorted::passes(std::ranges::subrange<It>(It(in), It()));
+}
+
+void test_sorted_stream() {
+    using Characters = std::istreambuf_iterator<char>;
+    using Numbers = std::istream_iterator<int>;
+    CHECK((sorted_stream<Characters>("aabc") && !sorted_stream<Characters>("cba") && !sorted_stream<Characters>("aba")));
+    CHECK((sorted_stream<Numbers>("1 2 2 3") && !sorted_stream<Numbers>("1 3 2") && sorted_stream<Numbers>("")));
+}
+
 }  // namespace
 
 int main() {
@@ -1610,6 +1671,8 @@ int main() {
     test_other_parameter();
     test_bits();
     test_const_value();
+    test_c_strings();
+    test_sorted_stream();
     if (failures == 0) std::printf("regression tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

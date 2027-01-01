@@ -38,6 +38,8 @@ the changes up to the next version.
   to a view that owns its text. The first is usually an error. For the second, the rule reads
   text that is gone, and no compiler warns. Give the rule a `std::string`. A class with a
   `const` `operator std::string_view` works as before.
+- `NotNull` does not take a `std::optional` or a `std::expected`. It accepted an empty one,
+  because an empty one is not null. Write `std::optional<Validated<Account*, NotNull>>`.
 - `try_from` does not compile with a rule that can change the value: one with
   `passes(std::string& text)`, or one with `passes(std::span<int> list)` for a
   `std::vector<int>`. The constructor did not before either. The rule could change the value
@@ -81,6 +83,9 @@ the changes up to the next version.
 
 - `violations` and `for_each_violation` read through a null pointer if the `NotNull` was
   inside a `Named` or an `AllOf`, and a rule after it reads the object. They stop there now.
+- The rules compare two C strings as text. They compared the addresses, so `NotInVar` with a
+  list of `const char*` could accept a name from the list, and `Unique` two equal names. Two
+  `char*` that are not `const` stay addresses, because they can be buffers.
 - `NotNull` with a `std::string_view` does not compile. In C++20 it did, and the program crashed
   at the first value. In C++23, GCC 12 and later and Clang gave this error before.
 - A pointer with a `Named<NotNull, "text">` converts to a pointer to `const` or to a base

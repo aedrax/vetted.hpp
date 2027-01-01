@@ -1742,9 +1742,27 @@ constexpr numbers<F> comparable(I i, F f) {
 template <std::floating_point F, std::integral I>
 constexpr numbers<F> comparable(F f, I i) { return comparable(i, f).reversed(); }
 
+// Two C strings, or arrays of characters. The operators of C++ compare their addresses. The
+// rules compare the text. A null one is equal only to a null one, and less than any other.
+// Two `char*` stay addresses: such a pointer can be a buffer with no '\0' at its end.
+template <typename V>
+using character_of = std::remove_const_t<std::remove_pointer_t<std::decay_t<bare_type<V>>>>;
+template <typename V>
+constexpr bool is_buffer = std::is_same_v<bare_type<V>, character_of<V>*>;
+template <typename A, typename B>
+concept c_strings = is_character<character_of<A>> && std::is_same_v<character_of<A>, character_of<B>> &&
+                    std::is_pointer_v<std::decay_t<bare_type<A>>> && std::is_pointer_v<std::decay_t<bare_type<B>>> &&
+                    !(is_buffer<A> && is_buffer<B>);
+template <typename C>
+constexpr int compare_text(const C* a, const C* b) {
+    if (a == nullptr || b == nullptr) return (a != nullptr) - (b != nullptr);
+    return std::basic_string_view<C>(a).compare(b);
+}
+
 template <typename A, typename B>
 constexpr bool equal(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_equal(+a, +b);
+    else if constexpr (c_strings<A, B>) return detail::compare_text<character_of<A>>(bare(a), bare(b)) == 0;
     else if constexpr (floats<A, B>) {
         const auto n = comparable(bare(a), bare(b));
         return n.a == n.b;
@@ -1753,6 +1771,7 @@ constexpr bool equal(const A& a, const B& b) {
 template <typename A, typename B>
 constexpr bool less_than(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_less(+a, +b);
+    else if constexpr (c_strings<A, B>) return detail::compare_text<character_of<A>>(bare(a), bare(b)) < 0;
     else if constexpr (floats<A, B>) {
         const auto n = comparable(bare(a), bare(b));
         return n.a < n.b;
@@ -1761,6 +1780,7 @@ constexpr bool less_than(const A& a, const B& b) {
 template <typename A, typename B>
 constexpr bool greater_than(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_greater(+a, +b);
+    else if constexpr (c_strings<A, B>) return detail::compare_text<character_of<A>>(bare(a), bare(b)) > 0;
     else if constexpr (floats<A, B>) {
         const auto n = comparable(bare(a), bare(b));
         return n.a > n.b;
@@ -1769,6 +1789,7 @@ constexpr bool greater_than(const A& a, const B& b) {
 template <typename A, typename B>
 constexpr bool at_most(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_less_equal(+a, +b);
+    else if constexpr (c_strings<A, B>) return detail::compare_text<character_of<A>>(bare(a), bare(b)) <= 0;
     else if constexpr (floats<A, B>) {
         const auto n = comparable(bare(a), bare(b));
         return n.a <= n.b;
@@ -1777,6 +1798,7 @@ constexpr bool at_most(const A& a, const B& b) {
 template <typename A, typename B>
 constexpr bool at_least(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_greater_equal(+a, +b);
+    else if constexpr (c_strings<A, B>) return detail::compare_text<character_of<A>>(bare(a), bare(b)) >= 0;
     else if constexpr (floats<A, B>) {
         const auto n = comparable(bare(a), bare(b));
         return n.a >= n.b;
@@ -1805,7 +1827,7 @@ concept has_bits = unknown<V, N> || requires(V& v, const N& n) { v & n; };
 // Not text such as a std::string_view: in C++20, `v != nullptr` makes one from the nullptr, and
 // reads through it. A const char*, and a class that compares itself with nullptr, are fine.
 template <typename V>
-concept has_null = unknown<V> || (!any_text<V> && requires(V& v) { v != nullptr; });
+concept has_null = unknown<V> || (!any_text<bare_type<V>> && requires(V& v) { v != nullptr; });
 template <typename V>
 concept has_difference = unknown<V> || requires(V& v) { v - v == 0; };
 template <typename C>
@@ -1938,7 +1960,12 @@ struct Odd {
 // For raw pointers and smart pointers. Put it first, so the rules
 // after it never read through a null pointer.
 struct NotNull {
-    static constexpr bool passes(const detail::has_null auto& p) { return p != nullptr; }
+    static constexpr bool passes(const detail::has_null auto& p) {
+        static_assert(!requires { p.has_value(); },
+                      "NotNull does not fit a std::optional or a std::expected, because an empty one is not null. "
+                      "Use a std::optional of a Validated");
+        return p != nullptr;
+    }
     static std::string requirement() { return "not null"; }
 };
 
@@ -2366,15 +2393,27 @@ inline constexpr std::size_t no_element = static_cast<std::size_t>(-1);
 
 // The first element that is less than the one before it. A hand-written loop,
 // because <algorithm> alone would be a third of the compile time of this header.
-// It reads the list one time, because a stream gives each element only once.
+// It reads the list one time, because a stream gives each element only once. There it keeps
+// the element and not the iterator: after ++it, a copy of it can read the next element too.
 constexpr std::size_t first_unsorted(const auto& c) {
     auto it = std::begin(c);
     if (!(it != std::end(c))) return no_element;
     for (std::size_t index = 1;; ++index) {
-        auto previous = it;
-        ++it;
-        if (!(it != std::end(c))) return no_element;
-        if (*it < *previous) return index;
+        if constexpr (std::input_iterator<decltype(it)> && !std::forward_iterator<decltype(it)>) {
+            const std::iter_value_t<decltype(it)> previous = *it;
+            ++it;
+            if (!(it != std::end(c))) return no_element;
+            if (*it < previous) return index;   // no C strings: a stream makes none
+        } else {
+            auto previous = it;
+            ++it;
+            if (!(it != std::end(c))) return no_element;
+            if constexpr (c_strings<decltype(*it), decltype(*it)>) {
+                if (detail::less_than(*it, *previous)) return index;
+            } else {
+                if (*it < *previous) return index;
+            }
+        }
     }
 }
 
@@ -2399,7 +2438,11 @@ constexpr std::size_t first_repeated(const auto& c) {
         }
         auto earlier = std::begin(c);
         for (std::size_t i = 0; i < index; ++i, void(++earlier)) {
-            if (*earlier == *it) return index;
+            if constexpr (c_strings<decltype(*it), decltype(*it)>) {
+                if (detail::equal(*earlier, *it)) return index;
+            } else {
+                if (*earlier == *it) return index;
+            }
         }
     }
     return no_element;
@@ -3103,8 +3146,11 @@ struct InVar {
             // The set can have a comparison of its own, and a std::set finds a NaN
             // that it does not have. So the value that it finds must be equal too.
             const auto found = Allowed.find(v);
-            if (found == Allowed.end()) return false;
-            if (detail::equal(v, detail::listed<C, V>(*found))) return true;
+            if (found != Allowed.end()) {
+                if (detail::equal(v, detail::listed<C, V>(*found))) return true;
+            } else if constexpr (!detail::c_strings<V, detail::listed_type<decltype(Allowed)>>) {
+                return false;   // a set of C strings can compare addresses
+            }
         }
         for (const auto& a : detail::list_of(Allowed)) {
             if (detail::equal(v, detail::listed<C, V>(a))) return true;

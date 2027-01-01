@@ -58,6 +58,8 @@ using Counted = Validated<std::shared_ptr<const Counter>, NotNull, Satisfies<&Co
 using Counted = Validated<std::shared_ptr<int>, NotNull, Satisfies<&Counter::some, "a count">>;
 #elif defined(CUT_OPTIONAL)
 using Counted = Validated<std::optional<Counter>, Satisfies<&Counter::some, "a count">>;
+#elif defined(CUT_NULL)
+using Counted = Validated<std::optional<Counter*>, NotNull>;
 #elif defined(CUT_ARRAY)
 using Counted = Validated<Counter, Satisfies<&Counter::name, "a name">>;
 #elif defined(CUT_POINTER)

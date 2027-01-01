@@ -292,7 +292,7 @@ rules). A program can walk them to make a JSON Schema, CLI help or docs. See
 | `OnlyBits<Mask>` | no bits set outside `Mask` | permission bits |
 | `HasBits<Mask>` | every bit in `Mask` set | a required read bit |
 | `Finite` | not NaN, not infinity. Does not compile [with `-ffast-math`](docs/safety-and-performance.md#fast-math-removes-the-check-for-nan). | any float from outside. Put it first. |
-| `NotNull` | `p != nullptr` | raw and smart pointers, `std::unique_ptr` included. Put it first. |
+| `NotNull` | `p != nullptr` | raw and smart pointers, `std::unique_ptr` included, but not a `std::optional`. Put it first. |
 | `PortNumber` | `1 <= v <= 65535` | with `Hostname` or `IpAddress` |
 | `AllOf<R...>`, `AnyOf<R...>`, `Not<R>` | combine other rules | anything the rules above cannot say alone |
 | `Named<R, "text">` | `R` passes; the message says `"text"` | a readable message for a nested combinator |

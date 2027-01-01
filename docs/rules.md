@@ -51,6 +51,11 @@ floating-point `v`, and compare all other numbers by value. So a `float` of
 `less_than`, `greater_than` and `equal`. Use those in a rule of your own that
 takes a parameter.
 
+Two cases keep the operators of C++. One is a `std::optional`: an empty one is less than any
+number, so `AtMost<5>` accepts it. Write `std::optional<Validated<int, AtMost<5>>>`. The
+other is an `__int128` with `-std=c++20`. Use `-std=gnu++20`, so the compiler knows that it
+is an integer.
+
 ## Chaining rules
 
 List rules. They run in order and stop at the first failure:
@@ -243,7 +248,9 @@ IPv4 address too.
 
 For a `Validated<const char*, ...>`, put `NotNull` first, so the text rules never
 read through a null pointer. A `Validated<std::string, ...>` or a
-`Validated<std::string_view, ...>` checks this by itself.
+`Validated<std::string_view, ...>` checks this by itself. Rules that compare two C strings,
+such as `InVar`, `Sorted` and `Unique`, compare the text, and not the addresses as the `==`
+of C++ does.
 
 ## Characters and bytes
 
