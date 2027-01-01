@@ -309,7 +309,7 @@ vectors, arrays, spans.
 | `SizeIs<N>`, `SizeAtLeast<N>`, `SizeAtMost<N>` | `size()` compared with `N`. For text, that is the number of bytes. |
 | `SizeBetween<Lo, Hi>` | both bounds inclusive |
 | `Each<R>` | every element passes `R`, for example `Each<Between<0, 100>>`. The message has the index of the element that fails, from 0. |
-| `Sorted` | ascending, equal neighbors allowed. The message has the first element out of place. For floating-point numbers, put `Each<Finite>` before it and before `Unique`: NaN has no order and equals nothing. |
+| `Sorted` | ascending, equal neighbors allowed. The message has the first element out of place. An iterator of your own needs an `it++` that returns the old position. For floating-point numbers, put `Each<Finite>` before it and before `Unique`: NaN has no order and equals nothing. |
 | `Unique` | no two elements equal. The message has the first element that comes again. Compares every pair, so put a size limit before it: `SizeAtMost<1000>, Unique`. A sorted list of numbers or text takes one pass. Not for a stream, because this reads the list more than once. |
 
 For text, any `T` that converts to `std::string_view`, and a `std::u8string` or a

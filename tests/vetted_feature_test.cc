@@ -949,7 +949,9 @@ static_assert(Letter{'A'} < Letter{'a'} && Letter{'A'} == Letter{'a'});
 struct Ascending : Sorted { static std::string requirement() { return "in ascending order"; } };
 struct Different : Unique { static std::string requirement() { return "all different"; } };
 
-// This works in a range-for, but the iterator has no == and no assignment.
+// This works in a range-for, but the iterator has no == and no assignment. Only Sorted needs
+// an it++.
+template <bool Postfix = false>
 struct Triple {
     struct Iterator {
         const int* at;
@@ -959,7 +961,7 @@ struct Triple {
         const int& operator*() const { return *at; }
         bool operator!=(const Iterator& other) const { return at != other.at; }
         Iterator& operator++() { ++at; return *this; }
-        Iterator operator++(int) { Iterator old = *this; ++at; return old; }
+        Iterator operator++(int) requires Postfix { Iterator old = *this; ++at; return old; }
     };
     int numbers[3];
     Iterator begin() const { return Iterator(numbers); }
@@ -968,13 +970,14 @@ struct Triple {
 
 
 // The same, and the end has another type. It does not compare with itself.
+template <bool Postfix = false>
 struct Countdown {
     struct Iterator {
         int now;
         int operator*() const { return now % 4; }
         bool operator==(std::default_sentinel_t) const { return now == 0; }
         Iterator& operator++() { --now; return *this; }
-        Iterator operator++(int) { Iterator old = *this; --now; return old; }
+        Iterator operator++(int) requires Postfix { Iterator old = *this; --now; return old; }
     };
     int from;
     Iterator begin() const { return {from}; }
@@ -984,10 +987,10 @@ struct Countdown {
 void test_order() {
     CHECK(Validated<std::vector<int>, Ascending>::violation({2, 1}) == "value: expected in ascending order");
     CHECK(Validated<std::vector<int>, Different>::violation({2, 2}) == "value: expected all different");
-    CHECK(Validated<Triple, Unique>::violation(Triple{{1, 2, 1}}) == "element 2: value 1: expected without duplicates" && Unique::passes(Triple{{1, 2, 3}}));
-    CHECK(Validated<Triple, Sorted>::violation(Triple{{1, 2, 1}}) == "element 2: value 1: expected sorted" && Sorted::passes(Triple{{1, 2, 2}}));
-    CHECK(Validated<Countdown, Unique>::violation(Countdown{6}) == "element 4: value 2: expected without duplicates" && Unique::passes(Countdown{4}));   // 2 1 0 3 2 1
-    CHECK(Validated<Countdown, Sorted>::violation(Countdown{6}) == "element 1: value 1: expected sorted" && Sorted::passes(Countdown{0}) && Sorted::passes(Countdown{1}));
+    CHECK(Validated<Triple<>, Unique>::violation(Triple<>{{1, 2, 1}}) == "element 2: value 1: expected without duplicates" && Unique::passes(Triple<>{{1, 2, 3}}));
+    CHECK(Validated<Triple<true>, Sorted>::violation(Triple<true>{{1, 2, 1}}) == "element 2: value 1: expected sorted" && Sorted::passes(Triple<true>{{1, 2, 2}}));
+    CHECK(Validated<Countdown<>, Unique>::violation(Countdown<>{6}) == "element 4: value 2: expected without duplicates" && Unique::passes(Countdown<>{4}));   // 2 1 0 3 2 1
+    CHECK(Validated<Countdown<true>, Sorted>::violation(Countdown<true>{6}) == "element 1: value 1: expected sorted" && Sorted::passes(Countdown<true>{0}) && Sorted::passes(Countdown<true>{1}));
     using Numbers = std::vector<int>;
     using Rising  = Validated<Numbers, Sorted, Unique>;
     CHECK(Rising::violation({5, 7, 7, 6, 1}) == "element 3: value 6: expected sorted");
