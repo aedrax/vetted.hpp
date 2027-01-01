@@ -63,7 +63,7 @@ if(VETTED_BUILD_EXAMPLES)
     endif()
 
     # Turn this on to watch the compiler reject an invalid constexpr value:
-    #     cmake -S . -B build -DDEMO_COMPILE_ERROR=ON && cmake --build build
+    #     cmake -S . -B build-demo -DDEMO_COMPILE_ERROR=ON && cmake --build build-demo
     option(DEMO_COMPILE_ERROR
            "Compile a deliberately invalid constexpr Quantity to see the build fail"
            OFF)

@@ -214,8 +214,8 @@ std::string        a = make_name();   // fine: a copy
 const std::string& b = make_name();   // wrong: the Name is gone after this line
 ```
 
-`make_name().get()` is a reference too, so the same applies to it. In C++20 that
-includes a loop: `for (char c : make_name().get())` is wrong, and
-`for (char c : make_name())` is fine. Clang warns about these by default, and GCC
-13 and later warn with `-Wextra`. Numbers and pointers convert by value, so they
-do not have this problem.
+`make_name().get()` is a reference too, so the same applies to it. That includes a
+loop: `for (char c : make_name().get())` is wrong, and `for (char c : make_name())` is
+fine. (In C++23, from GCC 15 and Clang 19 on, the first one is fine too.) Clang warns
+about these by default, and GCC 13 and later warn with `-Wextra`. Numbers and pointers
+convert by value, so they do not have this problem.

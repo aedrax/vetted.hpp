@@ -46,8 +46,8 @@ the changes up to the next version.
   not `const`.
 - The new rules (`ReadsAs`, and `CharactersIs`, `CharactersAtLeast`, `CharactersAtMost` and
   `CharactersBetween`, also with `Var`) can have the name of a rule of your own. With
-  `using namespace vetted;` outside a namespace, that name is then ambiguous. Put your rule in a
-  namespace of your own.
+  `using namespace vetted;` outside a namespace, that name is then ambiguous. GCC says only
+  `template argument 2 is invalid`. Put your rule in a namespace of your own.
 - Clang 20 and later warn if you make a validated `std::string_view` or `std::span` from a
   temporary `std::string` or list and keep it: `auto title = Title::try_from(load());`. It
   refers to text that is gone. A type with a `std::string` owns its text.

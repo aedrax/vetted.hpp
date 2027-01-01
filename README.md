@@ -126,6 +126,8 @@ struct PowerOfTwo {
 };
 ```
 
+The toolbox has this one already. Give your own rule another name.
+
 `Validated` uses a C++20 concept to check that every rule has both functions.
 This costs nothing at runtime. If you forget `requirement()`, the build stops
 at the `using` line:
@@ -543,7 +545,7 @@ The tests build with strict warnings and `-Werror`. One test builds with
 To watch the compiler reject a bad constant:
 
 ```sh
-cmake -S . -B build -DDEMO_COMPILE_ERROR=ON && cmake --build build
+cmake -S . -B build-demo -DDEMO_COMPILE_ERROR=ON && cmake --build build-demo
 ```
 
 | Path | What is in it |

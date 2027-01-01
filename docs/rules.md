@@ -1,6 +1,8 @@
 # Writing and combining rules
 
-The snippets below assume `using namespace vetted;`, as the example code does.
+The snippets below assume `using namespace vetted;`, as the example code does. Some of them
+show a rule that the header has already, such as `AtMost`. Give your own rule another name.
+With the same one, the name is ambiguous, and GCC says only `template argument 2 is invalid`.
 
 A rule is a struct with two static functions. `passes` returns whether a
 value passes. `requirement` returns the condition for the error message.
@@ -57,13 +59,14 @@ List rules. They run in order and stop at the first failure:
 using ChunkSize = Validated<int32_t, PowerOfTwo, AtMost<65536>>;
 ```
 
-Or bundle them into a new rule, so the intent has a name:
+Or bundle them into a new rule, so the intent has a name. This one does the same as the
+`Between` of the header:
 
 ```cpp
 template <auto Lo, auto Hi>
-using Between = AllOf<AtLeast<Lo>, AtMost<Hi>>;
+using InRange = AllOf<AtLeast<Lo>, AtMost<Hi>>;
 
-using Percent = Validated<int, Between<0, 100>>;
+using Percent = Validated<int, InRange<0, 100>>;
 ```
 
 `AllOf`, `AnyOf` and `Not` nest to any depth, so an odd business rule still
