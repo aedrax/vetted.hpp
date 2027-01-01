@@ -204,6 +204,8 @@ using Milestones = Validated<std::vector<Percent>, NonEmpty, Sorted, Unique>;
 using Username   = Validated<std::string_view, SizeBetween<3, 16>,
                                                OnlyChars<"abcdefghijklmnopqrstuvwxyz0123456789_">>;
 using ServerAddress = Validated<std::string_view, IpAddress>;   // IPv4 or IPv6
+
+Scores scores{{90, 75}};   // two pairs of braces: the inner one is the list
 ```
 
 `Each<R>` takes a rule type, so the whole toolbox applies to elements. The

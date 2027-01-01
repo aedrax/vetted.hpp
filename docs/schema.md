@@ -11,6 +11,7 @@ The walker uses the members that
 `tests/vetted_test.cc` holds the same code and checks its output.
 
 ```cpp
+#include <cstdint>
 #include <format>
 #include <string>
 #include <tuple>

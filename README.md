@@ -135,8 +135,8 @@ error: constraints not satisfied for class template 'Validated' [with T = int, R
 note: because 'Rule::requirement()' would be invalid: no member named 'requirement' in 'Even'
 ```
 
-MSVC gives the line, but not the reason. To see it, add
-`static_assert(vetted::RuleFor<Even, int>);`.
+GCC and MSVC give the line, but not the reason or the rule. To see them, test each rule
+alone: `static_assert(vetted::RuleFor<Even, int>);`.
 
 A rule of the toolbox that does not fit `T` stops at the same line, if `T` is a
 number, text, or a `std::vector` or `std::array` of these: `Validated<std::string, Positive>`.
@@ -771,8 +771,9 @@ macro `check`, write `(Quantity::check)(v)`. The parentheses turn the macro off.
 
 Yes, if you use only the functions that do not throw, such as `try_from`,
 `parse`, `check` and `violation`. The throwing constructor contains a `throw`,
-and the compiler rejects it under `-fno-exceptions` only when you use it. The
-tests build one file with `-fno-exceptions` to keep this true.
+and the compiler rejects it under `-fno-exceptions` only when you use it. So write a
+constant as `constexpr Quantity limit = *Quantity::try_from(500);`. A bad one stops the
+build too. The tests build one file with `-fno-exceptions` to keep this true.
 
 ### Which compilers does it work with?
 
