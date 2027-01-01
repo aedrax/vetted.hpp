@@ -81,6 +81,8 @@ the changes up to the next version.
 
 - `violations` and `for_each_violation` read through a null pointer if the `NotNull` was
   inside a `Named` or an `AllOf`, and a rule after it reads the object. They stop there now.
+- `NotNull` with a `std::string_view` does not compile. In C++20 it did, and the program crashed
+  at the first value. In C++23, GCC 12 and later and Clang gave this error before.
 - A pointer with a `Named<NotNull, "text">` converts to a pointer to `const` or to a base
   class, as with a plain `NotNull`.
 - A rule with a `requirement()` that returns a `const char*` compiles inside `Not`, `AnyOf`,

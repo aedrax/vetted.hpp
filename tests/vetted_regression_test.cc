@@ -1423,6 +1423,13 @@ static_assert(!reaches<Validated<Wallet*, AnyOf<NotNull, Secret>>> && !reaches<V
 static_assert(requires(const Validated<std::function<int()>, NamedNotNull>& f) { f->operator()(); });
 static_assert(requires(const Validated<std::unique_ptr<int[]>, NamedNotNull>& p) { p->get(); p.get()[0]; });
 
+// In C++20, a std::string_view compares with a nullptr, and reads through it. So NotNull does not take one.
+template <typename T>
+constexpr bool takes_not_null = RuleFor<NotNull, T> || RuleFor<Not<NotNull>, T> || RuleFor<AllOf<NotNull, NonEmpty>, T> ||
+                                RuleFor<Each<NotNull>, std::vector<T>>;
+static_assert(!takes_not_null<std::string> && !takes_not_null<std::string_view> && !takes_not_null<std::wstring_view>);
+static_assert(RuleFor<NotNull, const char*> && RuleFor<NotNull, std::function<int()>> && RuleFor<Each<NotNull>, std::vector<const char*>>);
+
 // Every function of the type.
 }  // namespace
 template class vetted::Validated<std::function<void()>, Named<NotNull, "a callback">>;

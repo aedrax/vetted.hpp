@@ -1802,8 +1802,10 @@ template <typename V, typename N>
 concept has_remainder = unknown<V, N> || requires(V& v, const N& n) { v % n == 0; };
 template <typename V, typename N>
 concept has_bits = unknown<V, N> || requires(V& v, const N& n) { v & n; };
+// Not text such as a std::string_view: in C++20, `v != nullptr` makes one from the nullptr, and
+// reads through it. A const char*, and a class that compares itself with nullptr, are fine.
 template <typename V>
-concept has_null = unknown<V> || requires(V& v) { v != nullptr; };
+concept has_null = unknown<V> || (!any_text<V> && requires(V& v) { v != nullptr; });
 template <typename V>
 concept has_difference = unknown<V> || requires(V& v) { v - v == 0; };
 template <typename C>
