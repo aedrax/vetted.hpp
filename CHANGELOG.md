@@ -38,6 +38,11 @@ the changes up to the next version.
   to a view that owns its text. The first is usually an error. For the second, the rule reads
   text that is gone, and no compiler warns. Give the rule a `std::string`. A class with a
   `const` `operator std::string_view` works as before.
+- `In`, `NotIn`, `InVar` and `NotInVar` compare a `const char*` with a list of `const char*` as
+  text. They compared the addresses, so a name from outside was never in the list. If the value
+  is not in a `std::set<const char*>`, they read the whole set now: use a set of `std::string`
+  for a long list. The other rules, such as `Sorted`, `Unique` and `AtMostVar`, still compare
+  addresses, because a `const char*` can be a position in a buffer.
 - `NotNull` does not take a `std::optional` or a `std::expected`. It accepted an empty one,
   because an empty one is not null. Write `std::optional<Validated<Account*, NotNull>>`.
 - `try_from` does not compile with a rule that can change the value: one with
@@ -83,12 +88,10 @@ the changes up to the next version.
 
 - `violations` and `for_each_violation` read through a null pointer if the `NotNull` was
   inside a `Named` or an `AllOf`, and a rule after it reads the object. They stop there now.
-- `In`, `NotIn`, `InVar` and `NotInVar` compare a `const char*` with a list of `const char*`
-  as text. They compared the addresses, so `NotInVar` could accept a name from the list. The
-  other rules, such as `Sorted`, `Unique` and `AtMostVar`, still compare addresses, because
-  a `const char*` can be a position in a buffer.
-- `NotNull` with a `std::string_view` does not compile. In C++20 it did, and the program crashed
-  at the first value. In C++23, GCC 12 and later and Clang gave this error before.
+- `NotIn` and `NotInVar` accepted a `const char*` with the text of a name in the list, if it
+  was at another address. See above.
+- `NotNull` with a `std::string_view` does not compile in C++20 either. It did, and the program
+  crashed at the first value.
 - A pointer with a `Named<NotNull, "text">` converts to a pointer to `const` or to a base
   class, as with a plain `NotNull`.
 - A rule with a `requirement()` that returns a `const char*` compiles inside `Not`, `AnyOf`,
