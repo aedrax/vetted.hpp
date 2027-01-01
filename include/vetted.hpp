@@ -41,6 +41,7 @@
 #include <compare>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <iosfwd>
 #include <limits>
@@ -252,7 +253,7 @@ concept requirement_text = std::convertible_to<S, std::string> || std::convertib
 // What a Rule for values of type T must provide. The check is compile-time
 // only, so it costs nothing at runtime. A struct that fails it is rejected at
 // the `using Quantity = Validated<...>` line, with a message that names the
-// missing function (MSVC gives only the line). Not deep inside Validated at the
+// missing function (GCC and MSVC give only the line). Not deep inside Validated at the
 // first call.
 template <typename Rule, typename T>
 concept RuleFor = requires(T v) {
@@ -2672,10 +2673,14 @@ constexpr bool is_utf8(It it, It end) {
     return true;
 }
 
+// s without its first n bytes. Here and below, no s[0], substr or remove_prefix: they can check
+// their argument, and a program with no C++ runtime library cannot link that.
+constexpr std::string_view after(std::string_view s, std::size_t n) { return {s.data() + n, s.size() - n}; }
+
 // The number of bytes in the UTF-8 character at the start of s, which is not empty. A byte
 // that is not part of a well-formed character is one of its own.
 constexpr std::size_t character_size(std::string_view s) {
-    const auto lead = static_cast<unsigned char>(s[0]);
+    const auto lead = static_cast<unsigned char>(*s.data());
     const std::size_t size = lead < 0xC0 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
     if (s.size() < size) return 1;
     const std::string_view character(s.data(), size);
@@ -2686,7 +2691,7 @@ constexpr bool has_character(std::string_view s, std::string_view character) {
     while (!s.empty()) {
         const std::size_t size = character_size(s);
         if (std::string_view(s.data(), size) == character) return true;
-        s.remove_prefix(size);
+        s = after(s, size);
     }
     return false;
 }
@@ -2700,14 +2705,14 @@ constexpr bool only_characters(std::string_view s, std::string_view allowed) {
     while (!s.empty()) {
         const std::size_t size = character_size(s);
         if (!has_character(allowed, std::string_view(s.data(), size))) return false;
-        s.remove_prefix(size);
+        s = after(s, size);
     }
     return true;
 }
 
 constexpr std::size_t count_characters(std::string_view s) {
     std::size_t count = 0;
-    for (; !s.empty(); ++count) s.remove_prefix(character_size(s));
+    for (; !s.empty(); ++count) s = after(s, character_size(s));
     return count;
 }
 

@@ -95,6 +95,8 @@ the changes up to the next version.
   a rule passes a `char` to a function that takes an `unsigned char`, as those in `<cctype>` do,
   or a `float` to one that takes a `double`. A `char` for a `char32_t` or an `unsigned` gives no
   warning either. There `'\xE9'` becomes 4294967273, so take an `unsigned char`.
+- The header includes `<cstdint>`. With GCC 13, an example with a `uint16_t` did not compile if
+  your file did not include it.
 - `FitsInBitsVar` takes a variable that converts to a number: a `Validated`, an enum without
   `class` or a `std::reference_wrapper`. The other `Var` rules did.
 

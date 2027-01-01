@@ -11,6 +11,8 @@ using Quantity = vetted::Validated<int16_t, vetted::Positive, vetted::AtMost<100
 int main() {
     int failures = 0;
     if (!Quantity::try_from(250)) ++failures;
+    constexpr Quantity limit = *Quantity::try_from(500);   // a constant without the constructor
+    if (limit != 500) ++failures;
     if (!Quantity::parse("250") || Quantity::parse("5000")) ++failures;
     if (Quantity::parse_violation("abc") != "value \"abc\": expected a whole number") ++failures;
     if (Quantity::violations(5000).size() != 1) ++failures;
