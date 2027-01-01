@@ -41,10 +41,13 @@ the changes up to the next version.
 - `In`, `NotIn`, `InVar` and `NotInVar` compare a `const char*` with a list of `const char*` as
   text. They compared the addresses, so a name from outside was never in the list. If the value
   is not in a `std::set<const char*>`, they read the whole set now. For a long list, use
-  `std::string` for the value and for the set. The other rules, such as `Sorted`, `Unique` and
-  `AtMostVar`, still compare addresses, because a `const char*` can be a position in a buffer.
-- `NotNull` does not take a `std::optional` or a `std::expected`. It accepted an empty one,
-  because an empty one is not null. Write `std::optional<Validated<Account*, NotNull>>`.
+  `std::string` for the value and for the set. This is so for a `char*` value and for the other
+  character types too. Each pointer must be null, or point to text with a `'\0'` at its end. For
+  a list of positions in a buffer, or of numbers such as `IDC_ARROW`, use `const void*`. The
+  other rules, such as `Sorted`, `Unique` and `AtMostVar`, still compare addresses.
+- `NotNull` does not take a `std::optional` or a `std::expected` of a pointer, or a class of your
+  own with the same members. It accepted an empty one, because an empty one is not null. Write
+  `std::optional<Validated<Account*, NotNull>>`.
 - `try_from` does not compile with a rule that can change the value: one with
   `passes(std::string& text)`, or one with `passes(std::span<int> list)` for a
   `std::vector<int>`. The constructor did not before either. The rule could change the value
@@ -91,7 +94,7 @@ the changes up to the next version.
 - `NotIn` and `NotInVar` accepted a `const char*` with the text of a name in the list, if it
   was at another address. See above.
 - `NotNull` with a `std::string_view` does not compile in C++20 either. It did, and the program
-  crashed at the first value.
+  could crash at the first value.
 - A pointer with a `Named<NotNull, "text">` converts to a pointer to `const` or to a base
   class, as with a plain `NotNull`.
 - A rule with a `requirement()` that returns a `const char*` compiles inside `Not`, `AnyOf`,

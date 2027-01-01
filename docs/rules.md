@@ -51,9 +51,9 @@ floating-point `v`, and compare all other numbers by value. So a `float` of
 `less_than`, `greater_than` and `equal`. Use those in a rule of your own that
 takes a parameter.
 
-Two cases keep the operators of C++. One is a `std::optional`: an empty one is less than any
+Some types keep the operators of C++. One is a `std::optional`: an empty one is less than any
 number, so `AtMost<5>` accepts it. And a `std::optional<int16_t>` cuts 70000 before the
-library sees it. Write `std::optional<Validated<int16_t, AtMost<5>>>`. The other case is an
+library sees it. Write `std::optional<Validated<int16_t, AtMost<5>>>`. Another is an
 `__int128` with `-std=c++20`. Use `-std=gnu++20`, so the compiler knows that it is an integer.
 
 ## Chaining rules
@@ -250,10 +250,10 @@ For a `Validated<const char*, ...>`, put `NotNull` first, so the text rules neve
 read through a null pointer. A `Validated<std::string, ...>` or a
 `Validated<std::string_view, ...>` checks this by itself.
 
-`In` and `InVar` compare a `const char*` with a list of `const char*` as text. The other
-rules, such as `Sorted`, `Unique` and `AtMostVar`, compare two C strings as C++ does: by
-address. So does `InVar` with a list of arrays, such as `char names[][6]`. For text, use a
-`std::string_view`.
+`In` and `InVar` compare a `const char*` with a list of `const char*` as text, so each of them
+needs a `'\0'` at its end. The other rules, such as `Sorted`, `Unique` and `AtMostVar`, compare
+two C strings as C++ does: by address. So does `InVar` with a list of arrays, such as
+`char names[][6]`. For text, use a `std::string_view`.
 
 ## Characters and bytes
 

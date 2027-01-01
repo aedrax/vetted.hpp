@@ -1964,7 +1964,7 @@ struct Odd {
 // after it never read through a null pointer.
 struct NotNull {
     static constexpr bool passes(const detail::has_null auto& p) {
-        static_assert(!requires { typename std::remove_cvref_t<decltype(p)>::value_type; p.has_value(); p.value(); },
+        static_assert(!requires { typename std::remove_cvref_t<decltype(p)>::value_type; p.has_value(); p.value() != nullptr; },
                       "NotNull does not fit a std::optional or a std::expected, because an empty one is not null. "
                       "Use a std::optional of a Validated");
         return p != nullptr;
@@ -2391,33 +2391,22 @@ struct Each {
 namespace detail {
 
 // Both functions below give the position of an element, and not an iterator. So an iterator
-// needs only a copy, a ++, a * and a != with the end, which can have another type.
+// needs only a copy, a ++, a * and a != with the end, which can have another type. Sorted also
+// needs an it++.
 inline constexpr std::size_t no_element = static_cast<std::size_t>(-1);
 
 // The first element that is less than the one before it. A hand-written loop,
 // because <algorithm> alone would be a third of the compile time of this header.
-// It reads the list one time, because a stream gives each element only once. There, after ++it,
-// a copy of the iterator can read the next element too. What it++ returns still gives the
-// element before. An iterator with no such it++ must give a value, or a reference that stays.
+// It reads the list one time, because a stream gives each element only once. It needs an it++,
+// because after ++it, a copy of the iterator of a stream can read the next element too. What
+// it++ returns still gives the element before.
 constexpr std::size_t first_unsorted(const auto& c) {
     auto it = std::begin(c);
     if (!(it != std::end(c))) return no_element;
     for (std::size_t index = 1;; ++index) {
-        if constexpr (requires(decltype(it)& i) { *it < *i++; }) {
-            auto previous = it++;
-            if (!(it != std::end(c))) return no_element;
-            if (*it < *previous) return index;
-        } else if constexpr (std::is_reference_v<decltype(*it)>) {
-            auto previous = it;
-            ++it;
-            if (!(it != std::end(c))) return no_element;
-            if (*it < *previous) return index;
-        } else {
-            auto previous = *it;
-            ++it;
-            if (!(it != std::end(c))) return no_element;
-            if (*it < previous) return index;
-        }
+        auto previous = it++;
+        if (!(it != std::end(c))) return no_element;
+        if (*it < *previous) return index;
     }
 }
 

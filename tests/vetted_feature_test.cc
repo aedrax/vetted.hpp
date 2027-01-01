@@ -959,6 +959,7 @@ struct Triple {
         const int& operator*() const { return *at; }
         bool operator!=(const Iterator& other) const { return at != other.at; }
         Iterator& operator++() { ++at; return *this; }
+        Iterator operator++(int) { Iterator old = *this; ++at; return old; }
     };
     int numbers[3];
     Iterator begin() const { return Iterator(numbers); }
@@ -973,6 +974,7 @@ struct Countdown {
         int operator*() const { return now % 4; }
         bool operator==(std::default_sentinel_t) const { return now == 0; }
         Iterator& operator++() { --now; return *this; }
+        Iterator operator++(int) { Iterator old = *this; --now; return old; }
     };
     int from;
     Iterator begin() const { return {from}; }

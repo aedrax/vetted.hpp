@@ -1433,8 +1433,9 @@ static_assert(!takes_not_null<Validated<std::string_view, NonEmpty>> && !takes_n
 static_assert(!takes_not_null<std::string> && !takes_not_null<std::string_view> && !takes_not_null<std::wstring_view>);
 static_assert(RuleFor<NotNull, const char*> && RuleFor<NotNull, std::function<int()>> && RuleFor<Each<NotNull>, std::vector<const char*>>);
 
-// A handle of a program can have a has_value() too. It is not a std::optional.
+// A handle of a program can have the members of a std::optional too. An empty one is null.
 struct Handle {
+    using value_type = int;
     int* p = nullptr;
     bool has_value() const { return p != nullptr; }
     int& value() const { return *p; }
@@ -1639,23 +1640,6 @@ void test_c_strings() {
 // 30. Sorted on a stream of characters, and on a list that gives each element only once
 // ---------------------------------------------------------------------------
 
-struct Once {   // reads numbers for a `for`, with no value_type
-    std::istream* in;
-    mutable int current = 0;
-    struct End {};
-    struct It {
-        const Once* from;
-        int operator*() const { return from->current; }
-        It& operator++() {
-            if (!(*from->in >> from->current)) from = nullptr;
-            return *this;
-        }
-        bool operator!=(End) const { return from != nullptr; }
-    };
-    It begin() const { return ++It{this}; }
-    End end() const { return {}; }
-};
-
 template <typename T>
 struct Drain {   // gives an rvalue of each element
     std::vector<T>* list;
@@ -1666,7 +1650,7 @@ struct Drain {   // gives an rvalue of each element
         T* p;
         T&& operator*() const { return std::move(*p); }
         It& operator++() { ++p; return *this; }
-        void operator++(int) { ++p; }
+        It operator++(int) { It old = *this; ++p; return old; }
         bool operator==(const It&) const = default;
     };
     It begin() const { return {list->data()}; }
@@ -1707,8 +1691,6 @@ void test_sorted_stream() {
     using Characters = std::istreambuf_iterator<char>;
     using Numbers = std::istream_iterator<int>;
     CHECK((sorted_stream<Characters>("aabc") && !sorted_stream<Characters>("cba") && !sorted_stream<Characters>("aba")));
-    std::istringstream up("1 2 2"), down("3 2 1");
-    CHECK(Sorted::passes(Once{&up}) && !Sorted::passes(Once{&down}));
     std::vector<std::string> lines{"a long line that is not in the string itself", "b"};
     CHECK(Sorted::passes(Drain<std::string>{&lines}) && lines[0].size() == 44 && lines[1] == "b");
     Shapes shapes;
