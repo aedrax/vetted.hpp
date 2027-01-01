@@ -1580,8 +1580,8 @@ void test_const_value() {
 }
 
 // ---------------------------------------------------------------------------
-// 29. The rules compare two C strings as text. They compared the addresses, so NotInVar
-// accepted a name from its list.
+// 29. In and InVar compare a C string with a list of names as text. They compared the
+// addresses, so NotInVar accepted a name from its list. The other rules compare addresses.
 // ---------------------------------------------------------------------------
 
 struct TextLess {
@@ -1592,10 +1592,12 @@ inline constexpr char blocked_arrays[][6] = {"root", "admin"};
 inline std::set<const char*> blocked_set{"root", "admin"};
 inline std::set<const char*, TextLess> blocked_text_set{"root", "admin"};
 inline std::map<const char*, int> blocked_map{{"root", 1}};
-inline const char* middle = "m";
+inline constexpr char red[] = "red", green[] = "green";
 inline char buffer[] = {'a', 'b'}, other_buffer[] = {'a', 'b'};   // no '\0' at the end
 inline std::vector<char*> buffers{buffer};
-using Names = std::vector<const char*>;
+inline char pool[2][4] = {};
+inline const char* first = buffer;
+inline const char* last = buffer + 1;
 
 template <auto& List>
 void test_blocked() {
@@ -1611,18 +1613,58 @@ void test_c_strings() {
     test_blocked<blocked_set>();
     test_blocked<blocked_text_set>();
     test_blocked<blocked_map>();
-    const std::string a = "a", b = "b", again = "a";
-    CHECK(!Unique::passes(Names{a.c_str(), b.c_str(), again.c_str()}) && Unique::passes(Names{a.c_str(), b.c_str(), nullptr}));
-    CHECK(Sorted::passes(Names{nullptr, a.c_str(), again.c_str(), b.c_str()}) && !Sorted::passes(Names{b.c_str(), a.c_str()}));
-    CHECK(!Sorted::passes(Names{a.c_str(), nullptr}) && !Unique::passes(Names{nullptr, nullptr}));
-    CHECK(AtMostVar<middle>::passes(a.c_str()) && !AtLeastVar<middle>::passes(a.c_str()) && LessThanVar<middle>::passes(a.c_str()));
-    CHECK(!AtMostVar<middle>::passes("z") && AtLeastVar<middle>::passes("z") && GreaterThanVar<middle>::passes("z"));
-    CHECK(InVar<buffers>::passes(+buffer) && !InVar<buffers>::passes(+other_buffer));   // a char* is an address
+    const std::string color = "red", part = "re";
+    CHECK((In<red, green>::passes(color.c_str()) && !In<red, green>::passes(part.c_str()) && !NotIn<green, red>::passes(color.c_str())));
+    char name[] = "root";
+    CHECK(!NotInVar<blocked>::passes(+name) && !NotInVar<blocked_arrays>::passes(+name));
+
+    // Buffers, and positions in one
+    CHECK(InVar<buffers>::passes(+buffer) && !InVar<buffers>::passes(+other_buffer));
+    char empty[4] = {};
+    CHECK(InVar<pool>::passes(+pool[1]) && !InVar<pool>::passes(+empty));
+    using Position = Validated<const char*, NotNull, BetweenVar<first, last>>;
+    CHECK(Position::try_from(buffer + 1) && !Position::try_from(buffer + 2) && !Position::try_from(other_buffer));
+    using Positions = Validated<std::vector<const char*>, Sorted, Unique>;
+    CHECK(Positions::try_from({buffer, buffer + 1}) && !Positions::try_from({buffer + 1, buffer}) && !Positions::try_from({buffer, buffer}));
 }
 
 // ---------------------------------------------------------------------------
-// 30. Sorted on a stream of characters
+// 30. Sorted on a stream of characters, and on a list that gives each element only once
 // ---------------------------------------------------------------------------
+
+struct Once {   // reads numbers for a `for`, with no value_type
+    std::istream* in;
+    mutable int current = 0;
+    struct End {};
+    struct It {
+        const Once* from;
+        int operator*() const { return from->current; }
+        It& operator++() {
+            if (!(*from->in >> from->current)) from = nullptr;
+            return *this;
+        }
+        bool operator!=(End) const { return from != nullptr; }
+    };
+    It begin() const { return ++It{this}; }
+    End end() const { return {}; }
+};
+
+template <typename T>
+struct Drain {   // gives an rvalue of each element
+    std::vector<T>* list;
+    struct It {
+        using value_type = T;
+        using difference_type = std::ptrdiff_t;
+        using iterator_concept = std::input_iterator_tag;
+        T* p;
+        T&& operator*() const { return std::move(*p); }
+        It& operator++() { ++p; return *this; }
+        void operator++(int) { ++p; }
+        bool operator==(const It&) const = default;
+    };
+    It begin() const { return {list->data()}; }
+    It end() const { return {list->data() + list->size()}; }
+};
 
 template <typename It>
 bool sorted_stream(const char* text) {
@@ -1634,6 +1676,12 @@ void test_sorted_stream() {
     using Characters = std::istreambuf_iterator<char>;
     using Numbers = std::istream_iterator<int>;
     CHECK((sorted_stream<Characters>("aabc") && !sorted_stream<Characters>("cba") && !sorted_stream<Characters>("aba")));
+    std::istringstream up("1 2 2"), down("3 2 1");
+    CHECK(Sorted::passes(Once{&up}) && !Sorted::passes(Once{&down}));
+    std::vector<std::string> lines{"a long line that is not in the string itself", "b"};
+    CHECK(Sorted::passes(Drain<std::string>{&lines}) && lines[0].size() == 44 && lines[1] == "b");
+    std::vector<std::unique_ptr<int>> pointers(2);
+    CHECK(Sorted::passes(Drain<std::unique_ptr<int>>{&pointers}));
     CHECK((sorted_stream<Numbers>("1 2 2 3") && !sorted_stream<Numbers>("1 3 2") && sorted_stream<Numbers>("")));
 }
 

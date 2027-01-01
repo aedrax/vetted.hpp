@@ -52,9 +52,9 @@ floating-point `v`, and compare all other numbers by value. So a `float` of
 takes a parameter.
 
 Two cases keep the operators of C++. One is a `std::optional`: an empty one is less than any
-number, so `AtMost<5>` accepts it. Write `std::optional<Validated<int, AtMost<5>>>`. The
-other is an `__int128` with `-std=c++20`. Use `-std=gnu++20`, so the compiler knows that it
-is an integer.
+number, so `AtMost<5>` accepts it. And a `std::optional<int16_t>` cuts 70000 before the
+library sees it. Write `std::optional<Validated<int16_t, AtMost<5>>>`. The other case is an
+`__int128` with `-std=c++20`. Use `-std=gnu++20`, so the compiler knows that it is an integer.
 
 ## Chaining rules
 
@@ -248,9 +248,11 @@ IPv4 address too.
 
 For a `Validated<const char*, ...>`, put `NotNull` first, so the text rules never
 read through a null pointer. A `Validated<std::string, ...>` or a
-`Validated<std::string_view, ...>` checks this by itself. Rules that compare two C strings,
-such as `InVar`, `Sorted` and `Unique`, compare the text, and not the addresses as the `==`
-of C++ does.
+`Validated<std::string_view, ...>` checks this by itself.
+
+`In` and `InVar` compare a `const char*` with the names in their list as text. The other
+rules, such as `Sorted`, `Unique` and `AtMostVar`, compare two C strings as C++ does: by
+address. For text, use a `std::string_view`.
 
 ## Characters and bytes
 
@@ -354,7 +356,7 @@ keys: `Validated<std::string, InVar<prices>>` is the name of something that has 
 
 `InVar` finds the value in a set or a map by its key, if the
 keys have the type `T`. It reads any other container from the start, so use a
-set for a list with thousands of values. The message shows the first 500 bytes of a
+set for a list with thousands of values, and not a set of `const char*`. The message shows the first 500 bytes of a
 long list, and then the number of values: `one of {1 2 3 ... (100000 values)}`.
 
 Things to know:

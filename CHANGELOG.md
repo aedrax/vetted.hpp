@@ -83,9 +83,10 @@ the changes up to the next version.
 
 - `violations` and `for_each_violation` read through a null pointer if the `NotNull` was
   inside a `Named` or an `AllOf`, and a rule after it reads the object. They stop there now.
-- The rules compare two C strings as text. They compared the addresses, so `NotInVar` with a
-  list of `const char*` could accept a name from the list, and `Unique` two equal names. Two
-  `char*` that are not `const` stay addresses, because they can be buffers.
+- `In`, `NotIn`, `InVar` and `NotInVar` compare a `const char*` with a list of `const char*`
+  as text. They compared the addresses, so `NotInVar` could accept a name from the list. The
+  other rules, such as `Sorted`, `Unique` and `AtMostVar`, still compare addresses, because
+  a `const char*` can be a position in a buffer.
 - `NotNull` with a `std::string_view` does not compile. In C++20 it did, and the program crashed
   at the first value. In C++23, GCC 12 and later and Clang gave this error before.
 - A pointer with a `Named<NotNull, "text">` converts to a pointer to `const` or to a base

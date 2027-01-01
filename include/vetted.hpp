@@ -1742,27 +1742,9 @@ constexpr numbers<F> comparable(I i, F f) {
 template <std::floating_point F, std::integral I>
 constexpr numbers<F> comparable(F f, I i) { return comparable(i, f).reversed(); }
 
-// Two C strings, or arrays of characters. The operators of C++ compare their addresses. The
-// rules compare the text. A null one is equal only to a null one, and less than any other.
-// Two `char*` stay addresses: such a pointer can be a buffer with no '\0' at its end.
-template <typename V>
-using character_of = std::remove_const_t<std::remove_pointer_t<std::decay_t<bare_type<V>>>>;
-template <typename V>
-constexpr bool is_buffer = std::is_same_v<bare_type<V>, character_of<V>*>;
-template <typename A, typename B>
-concept c_strings = is_character<character_of<A>> && std::is_same_v<character_of<A>, character_of<B>> &&
-                    std::is_pointer_v<std::decay_t<bare_type<A>>> && std::is_pointer_v<std::decay_t<bare_type<B>>> &&
-                    !(is_buffer<A> && is_buffer<B>);
-template <typename C>
-constexpr int compare_text(const C* a, const C* b) {
-    if (a == nullptr || b == nullptr) return (a != nullptr) - (b != nullptr);
-    return std::basic_string_view<C>(a).compare(b);
-}
-
 template <typename A, typename B>
 constexpr bool equal(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_equal(+a, +b);
-    else if constexpr (c_strings<A, B>) return detail::compare_text<character_of<A>>(bare(a), bare(b)) == 0;
     else if constexpr (floats<A, B>) {
         const auto n = comparable(bare(a), bare(b));
         return n.a == n.b;
@@ -1771,7 +1753,6 @@ constexpr bool equal(const A& a, const B& b) {
 template <typename A, typename B>
 constexpr bool less_than(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_less(+a, +b);
-    else if constexpr (c_strings<A, B>) return detail::compare_text<character_of<A>>(bare(a), bare(b)) < 0;
     else if constexpr (floats<A, B>) {
         const auto n = comparable(bare(a), bare(b));
         return n.a < n.b;
@@ -1780,7 +1761,6 @@ constexpr bool less_than(const A& a, const B& b) {
 template <typename A, typename B>
 constexpr bool greater_than(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_greater(+a, +b);
-    else if constexpr (c_strings<A, B>) return detail::compare_text<character_of<A>>(bare(a), bare(b)) > 0;
     else if constexpr (floats<A, B>) {
         const auto n = comparable(bare(a), bare(b));
         return n.a > n.b;
@@ -1789,7 +1769,6 @@ constexpr bool greater_than(const A& a, const B& b) {
 template <typename A, typename B>
 constexpr bool at_most(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_less_equal(+a, +b);
-    else if constexpr (c_strings<A, B>) return detail::compare_text<character_of<A>>(bare(a), bare(b)) <= 0;
     else if constexpr (floats<A, B>) {
         const auto n = comparable(bare(a), bare(b));
         return n.a <= n.b;
@@ -1798,11 +1777,37 @@ constexpr bool at_most(const A& a, const B& b) {
 template <typename A, typename B>
 constexpr bool at_least(const A& a, const B& b) {
     if constexpr (integers<A, B>) return std::cmp_greater_equal(+a, +b);
-    else if constexpr (c_strings<A, B>) return detail::compare_text<character_of<A>>(bare(a), bare(b)) >= 0;
     else if constexpr (floats<A, B>) {
         const auto n = comparable(bare(a), bare(b));
         return n.a >= n.b;
     } else return a >= b;
+}
+
+// A C string and a name in a list: a `const char*`, or an array of constant characters. The ==
+// of C++ compares their addresses, so a name from outside is never in the list. Only In and
+// InVar use this. For the other rules, a `const char*` can be a position in a buffer with no
+// '\0' at its end. And a list of `char*` or of `char[16]` can be a list of buffers.
+template <typename E>
+using pointer_to = typename held<std::decay_t<E>>::type;
+template <typename V, typename E>
+concept names = std::is_pointer_v<pointer_to<V>> && std::is_pointer_v<pointer_to<E>> && std::is_const_v<std::remove_pointer_t<pointer_to<E>>> &&
+                is_character<std::remove_const_t<std::remove_pointer_t<pointer_to<E>>>> &&
+                std::is_same_v<const std::remove_pointer_t<pointer_to<V>>, std::remove_pointer_t<pointer_to<E>>>;
+template <typename C>
+constexpr bool same_name(const C* a, const C* b) {
+    if (a == b) return true;
+    if (a == nullptr || b == nullptr) return false;
+    for (; *a == *b; ++a, void(++b)) {
+        if (*a == C{}) return true;
+    }
+    return false;
+}
+
+// True if v is equal to an element of a list. E is the type of the element, with its const.
+template <typename E, typename V>
+constexpr bool is_entry(const V& v, const auto& element) {
+    if constexpr (names<V, E>) return same_name<std::remove_const_t<std::remove_pointer_t<pointer_to<E>>>>(bare(v), bare(element));
+    else return detail::equal(v, element);
 }
 
 // What a rule needs from a type. With these, a rule that does not fit T is an
@@ -1961,7 +1966,7 @@ struct Odd {
 // after it never read through a null pointer.
 struct NotNull {
     static constexpr bool passes(const detail::has_null auto& p) {
-        static_assert(!requires { p.has_value(); },
+        static_assert(!requires { p.has_value(); p.value(); },
                       "NotNull does not fit a std::optional or a std::expected, because an empty one is not null. "
                       "Use a std::optional of a Validated");
         return p != nullptr;
@@ -2056,7 +2061,7 @@ struct Finite {
 template <auto... Allowed>
 struct In {
     [[maybe_unused]] static constexpr std::array values{Allowed...};
-    static constexpr bool passes(detail::has_equal<decltype(Allowed)...> auto v) { return (detail::equal(v, Allowed) || ...); }
+    static constexpr bool passes(detail::has_equal<decltype(Allowed)...> auto v) { return (detail::is_entry<decltype(Allowed)>(v, Allowed) || ...); }
     static std::string requirement() {
         std::string s = "one of {";
         ((s += detail::to_text(Allowed) + " "), ...);
@@ -2391,28 +2396,38 @@ namespace detail {
 // needs only a copy, a ++, a * and a != with the end, which can have another type.
 inline constexpr std::size_t no_element = static_cast<std::size_t>(-1);
 
+// What a copy of an element is. An iterator can have no value_type.
+template <typename It>
+struct kept {
+    using type = std::remove_cvref_t<decltype(*std::declval<It&>())>;
+};
+template <std::input_iterator It>
+struct kept<It> {
+    using type = std::iter_value_t<It>;
+};
+
 // The first element that is less than the one before it. A hand-written loop,
 // because <algorithm> alone would be a third of the compile time of this header.
 // It reads the list one time, because a stream gives each element only once. There it keeps
-// the element and not the iterator: after ++it, a copy of it can read the next element too.
+// a copy of the element and not the iterator: after ++it, a copy of that can read the next
+// element too. `element` is const, because an iterator can give an rvalue, and a copy of that
+// would take the element out of the list.
 constexpr std::size_t first_unsorted(const auto& c) {
     auto it = std::begin(c);
     if (!(it != std::end(c))) return no_element;
     for (std::size_t index = 1;; ++index) {
-        if constexpr (std::input_iterator<decltype(it)> && !std::forward_iterator<decltype(it)>) {
-            const std::iter_value_t<decltype(it)> previous = *it;
+        using Kept = typename kept<decltype(it)>::type;
+        if constexpr (!std::forward_iterator<decltype(it)> && std::is_constructible_v<Kept, const std::remove_reference_t<decltype(*it)>&>) {
+            const auto& element = *it;
+            const Kept previous(element);
             ++it;
             if (!(it != std::end(c))) return no_element;
-            if (*it < previous) return index;   // no C strings: a stream makes none
+            if (*it < previous) return index;
         } else {
             auto previous = it;
             ++it;
             if (!(it != std::end(c))) return no_element;
-            if constexpr (c_strings<decltype(*it), decltype(*it)>) {
-                if (detail::less_than(*it, *previous)) return index;
-            } else {
-                if (*it < *previous) return index;
-            }
+            if (*it < *previous) return index;
         }
     }
 }
@@ -2438,11 +2453,7 @@ constexpr std::size_t first_repeated(const auto& c) {
         }
         auto earlier = std::begin(c);
         for (std::size_t i = 0; i < index; ++i, void(++earlier)) {
-            if constexpr (c_strings<decltype(*it), decltype(*it)>) {
-                if (detail::equal(*earlier, *it)) return index;
-            } else {
-                if (*earlier == *it) return index;
-            }
+            if (*earlier == *it) return index;
         }
     }
     return no_element;
@@ -3018,6 +3029,17 @@ constexpr const auto& listed(const auto& element) {
 template <typename C>
 using listed_type = decltype(detail::listed<C>(*std::begin(std::declval<C&>())));
 
+// The type of an element with its const, which listed_type does not have if it is an array.
+template <typename C>
+struct entry {
+    using type = decltype(*std::begin(std::declval<C&>()));
+};
+template <typename C>
+    requires map<bare_type<C>>
+struct entry<C> {
+    using type = typename bare_type<C>::key_type;
+};
+
 // A set or a map that finds a V by its key: std::set, std::unordered_map, and so on. V is
 // the type of the key, or both are text. With another number, find() would
 // convert it: -1 is in a std::set<unsigned> that has 4294967295.
@@ -3142,18 +3164,19 @@ struct InVar {
     static constexpr bool passes(const detail::has_equal<detail::listed_type<decltype(Allowed)>> auto& v) {
         using C = std::remove_cvref_t<decltype(Allowed)>;
         using V = std::remove_cvref_t<decltype(v)>;
+        using E = typename detail::entry<decltype(Allowed)>::type;
         if constexpr (detail::finds<C, V>) {
             // The set can have a comparison of its own, and a std::set finds a NaN
             // that it does not have. So the value that it finds must be equal too.
             const auto found = Allowed.find(v);
             if (found != Allowed.end()) {
-                if (detail::equal(v, detail::listed<C, V>(*found))) return true;
-            } else if constexpr (!detail::c_strings<V, detail::listed_type<decltype(Allowed)>>) {
-                return false;   // a set of C strings can compare addresses
+                if (detail::is_entry<E>(v, detail::listed<C, V>(*found))) return true;
+            } else if constexpr (!detail::names<V, E>) {
+                return false;   // a set of `const char*` can compare addresses, so it needs the loop
             }
         }
         for (const auto& a : detail::list_of(Allowed)) {
-            if (detail::equal(v, detail::listed<C, V>(a))) return true;
+            if (detail::is_entry<E>(v, detail::listed<C, V>(a))) return true;
         }
         return false;
     }
