@@ -563,6 +563,7 @@ character prints as U+FFFD. Such text is cut after the first 100 elements, and i
 follows: `value "aaa..."... (size 5000)`. A `std::filesystem::path` prints as the text that
 the system uses: a `std::string` or, on Windows, a `std::wstring`. So a message has
 `"C:\\data"` for the path `C:\data`. In a limit or a list, these strings and paths are cut too.
+A list of `const wchar_t*` prints as `(no text)`, so use a list of `std::wstring_view`.
 
 `Secret` is a rule that always passes. The messages of a type that has it do
 not show the value, and neither do the messages of a type that a value of it

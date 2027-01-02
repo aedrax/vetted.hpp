@@ -23,7 +23,11 @@ the changes up to the next version.
   UTF-8: `value "warn": expected one of {"debug" "info"}` was
   `value: expected one of {(no text) (no text)}`. And it shows a `std::filesystem::path`:
   `value "app.tmol": expected an existing file` was `value: expected an existing file`. So such
-  text can get into a log now. Give a type that must not show it the rule `Secret`.
+  text can get into a log now. Give a type that must not show its value the rule `Secret`. That
+  rule does not hide a list or a limit: put a rule with secret ones in `Named`.
+- A `Validated` has the new member `requirement`. If a struct inherits from a `Validated` and
+  from another class with that name, `Port::requirement()` is ambiguous. And code that looks for
+  a `requirement()` to find a rule finds a `Validated` too: look for `passes`.
 - `OnlyChars` and `OnlyCharsVar` with a character outside ASCII reject text that they
   accepted before, because they compare whole characters now. See "Fixed".
 - A validated `std::wstring`, `std::u8string` or other string converts to its view, as a

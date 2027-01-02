@@ -64,6 +64,10 @@ struct Coin {
     int cents;
     auto operator<=>(const Coin&) const = default;
 };
+// A function of a program with the name of one in the header. The messages must not call it.
+enum class Paint { red, green, blue };
+constexpr std::string_view to_text(Paint) { return "paint"; }
+inline const std::vector<Paint> paints{Paint::red, Paint::green};
 inline std::string describe_value(const Coin& coin) { return "value " + std::to_string(coin.cents) + " cents"; }
 enum class Color { red, green, blue };
 inline std::string describe_value(Color color) { return color == Color::blue ? "color blue" : "color"; }
@@ -657,6 +661,8 @@ void test_limit_with_no_number() {
     CHECK((Validated<Version, AtMost<Version{5}>>::violation(Version{9}) == "value: expected <= (no text)"));
     CHECK((Validated<Version, In<Version{1}, Version{2}>>::violation(Version{9}) == "value: expected one of {(no text) (no text)}"));
     CHECK((Validated<shop::Coin, AtMost<shop::Coin{5}>>::violation(shop::Coin{9}) == "value 9 cents: expected <= 5 cents"));
+    CHECK((Validated<shop::Paint, In<shop::Paint::red, shop::Paint::green>>::violation(shop::Paint::blue) == "value 2: expected one of {0 1}"));
+    CHECK((Validated<shop::Paint, InVar<shop::paints>, AtMost<shop::Paint::red>>::requirement() == "one of {0 1} and <= 0"));
     CHECK(Validated<shop::Size, InVar<formats>>::violation(shop::Size{1, 1}) == "size 1x1: expected one of {size 3x2 size 4x3}");
     using Uptime = Validated<std::chrono::steady_clock::time_point, AtLeastVar<started>>;   // has no date
     CHECK(Uptime::violation(std::chrono::steady_clock::time_point{}) == "value: expected >= (no text)");
@@ -1318,10 +1324,10 @@ struct Coupon : std::wstring {};
 std::string describe_value(const Coupon&) { return "a coupon"; }
 
 const std::set<std::wstring> modes{L"debug", L"info"};
-constexpr const wchar_t* mode_names[] = {L"debug", nullptr, L"\u00e9"};
-constexpr wchar_t mode_rows[][3] = {{L'E', L'U', L'R'}, {L'a', L'\0', L'b'}};   // the first one has no '\0'
+constexpr std::wstring_view mode_views[] = {L"debug", L"\u00e9"};
 constexpr wchar_t wide_line[] = L"abc";
 constexpr const wchar_t* line_end = wide_line + 4;   // one after the last element
+const std::vector<const wchar_t*> cursors{reinterpret_cast<const wchar_t*>(std::uintptr_t{32512}), line_end};
 const std::map<std::u16string, int> wide_keys{{u"k", 1}};
 const std::vector<Coupon> coupons(1);
 
@@ -1350,11 +1356,11 @@ void test_wide_text() {
     // A list and a limit
     CHECK(Validated<std::wstring, InVar<modes>>::violation(L"warn") == "value \"warn\": expected one of {\"debug\" \"info\"}");
     CHECK(Validated<std::u16string, InVar<wide_keys>>::violation(u"q") == "value \"q\": expected one of {\"k\"}");
-    CHECK(InVar<mode_names>::requirement() == "one of {\"debug\" null \"\xC3\xA9\"}" && InVar<mode_rows>::requirement() == "one of {\"EUR\" \"a\"}");
-    CHECK(In<wide_line>::requirement() == "one of {\"abc\"}");
+    CHECK(InVar<mode_views>::requirement() == "one of {\"debug\" \"\xC3\xA9\"}");
     CHECK((Validated<std::vector<std::wstring>, Each<InVar<modes>>>::violation({L"info", L"y"}) == "element 1: value \"y\": expected one of {\"debug\" \"info\"}"));
-    // Not a pointer in another rule: this one is not text
+    // Not a pointer: these are not text
     CHECK(Validated<const wchar_t*, LessThanVar<line_end>>::violation(line_end) == "value: expected < (no text)");
+    CHECK(Validated<const void*, InVar<cursors>>::violation(nullptr) == "value: expected one of {(no text) (no text)}");
 
     // A struct, a secret, and a class with a text of its own
     CHECK(shown(WideTitle{L"T"}) == "value \"T\": expected x" && shown(WideKey{L"T"}) == "value: expected x");
@@ -1412,6 +1418,10 @@ struct Loud {
     static constexpr bool passes(const auto&) { return true; }
     static const char* requirement() { return "loud"; }
 };
+struct Silent {
+    static constexpr bool passes(const auto&) { return true; }
+    static const char* requirement() { return ""; }
+};
 int most = 5;   // for a Var rule
 using OneOrThree = AnyOf<In<1>, AtLeast<3>>;
 using Small = Validated<int, Positive, AtMost<1000>>;
@@ -1425,6 +1435,7 @@ void test_requirement() {
     CHECK((Validated<std::string, Secret, SizeAtLeast<8>>::requirement() == "of size >= 8"));
     CHECK((Validated<int, OneOrThree, Tag<"x">>::requirement() == "one of {1}, or >= 3"));
     CHECK((Validated<int, OneOrThree, Even>::requirement() == "(one of {1}, or >= 3) and even"));
+    CHECK((Validated<int, Silent, Positive, Silent, Even, Silent>::requirement() == "> 0 and even"));
     // Limits in the wrong order in two rules compile, as the type does
     CHECK((Validated<int, AtLeast<5>, AtMost<1>>::requirement() == ">= 5 and <= 1"));
     // A Var rule gives the value of now

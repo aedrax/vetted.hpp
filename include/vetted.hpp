@@ -441,7 +441,8 @@ concept shown_text = text<V> || (char8_text<V> && !std::is_pointer_v<V>);
 
 // Text of wchar_t, char16_t or char32_t: a std::wstring, a std::u16string_view, and so on, and
 // a Validated with one, or a struct that inherits from that. As for char8_text, this looks at
-// the type too.
+// the type too. Not a `const wchar_t*`: it can be a position in a buffer, or a number such as
+// IDC_ARROW.
 template <typename V, typename C>
 concept views_as = is_character<C> && sizeof(C) > 1 && std::is_convertible_v<const V&, std::basic_string_view<C>>;
 template <typename V>
@@ -449,13 +450,13 @@ concept wide_text = requires { requires views_as<V, typename V::value_type>; } |
                     requires { requires views_as<V, typename V::value_type::value_type>; };
 
 // The same text in UTF-8, in quotes. A unit that is not a character becomes U+FFFD. Text with
-// more than `limit` units is cut, and its size() follows, because the size rules use that.
+// more than shown_bytes units is cut, and its size() follows, because the size rules use that.
 // (detail::quoted, because <iomanip> has a std::quoted for a std::string.)
 template <typename C>
-std::string quoted_wide(std::basic_string_view<C> s, std::size_t limit = std::string_view::npos) {
+std::string quoted_wide(std::basic_string_view<C> s) {
     std::string utf8;
     std::size_t i = 0;
-    while (i < s.size() && i < limit) {
+    while (i < s.size() && i < shown_bytes) {
         auto c = static_cast<char32_t>(s[i++]);
         if constexpr (sizeof(C) == 2) {   // UTF-16: two units can be one character
             const auto next = i < s.size() ? static_cast<char32_t>(s[i]) : U'\0';
@@ -631,9 +632,9 @@ std::string describe_value(const T& v) {
     } else if constexpr (detail::shown_text<T>) {
         return "value " + detail::with_text(v, [](std::string_view s) { return detail::quoted(s, detail::shown_bytes); });
     } else if constexpr (requires { requires detail::views_as<T, typename T::value_type>; }) {
-        return "value " + detail::quoted_wide<typename T::value_type>(v, detail::shown_bytes);
+        return "value " + detail::quoted_wide<typename T::value_type>(v);
     } else if constexpr (detail::wide_text<T>) {
-        return "value " + detail::quoted_wide<typename T::value_type::value_type>(v, detail::shown_bytes);
+        return "value " + detail::quoted_wide<typename T::value_type::value_type>(v);
     } else if constexpr (detail::file_path<T>) {
         // Not its u8string(): on Windows that can throw for a name that is not valid UTF-16.
         return describe_value(v.native());
@@ -2124,32 +2125,6 @@ struct Finite {
     static std::string requirement() { return "finite"; }
 };
 
-namespace detail {
-
-// A `const wchar_t*`, or an array of it. And the same for a char16_t and a char32_t.
-template <typename N>
-concept wide_name = std::is_pointer_v<std::decay_t<N>> && std::is_const_v<std::remove_pointer_t<std::decay_t<N>>> &&
-                    is_character<std::remove_const_t<std::remove_pointer_t<std::decay_t<N>>>> && sizeof(std::remove_pointer_t<std::decay_t<N>>) > 1;
-
-// An element of a list, for the message. In and InVar read such a name as text. The other rules
-// do not, because there it can be a position in a buffer. So to_text does not print it.
-template <typename N>
-std::string entry_text(const N& element) {
-    if constexpr (wide_name<const N>) {
-        using View = std::basic_string_view<std::remove_const_t<std::remove_pointer_t<std::decay_t<const N>>>>;
-        if constexpr (std::is_array_v<N>) {   // it can have no '\0' at its end
-            const View all(element, std::extent_v<N>);
-            return detail::quoted_wide(all.substr(0, all.find(typename View::value_type{})));
-        } else {
-            return element == nullptr ? "null" : detail::quoted_wide(View(element));
-        }
-    } else {
-        return to_text(element);
-    }
-}
-
-}  // namespace detail
-
 // Passes if the value is in the given set. Template parameters are values,
 // all of one type. `values` holds them in a std::array. It is maybe_unused,
 // because GCC 11 and 12 warn about it for an enum in an unnamed namespace.
@@ -2159,7 +2134,7 @@ struct In {
     static constexpr bool passes(detail::has_equal<decltype(Allowed)...> auto v) { return (detail::is_entry(v, Allowed) || ...); }
     static std::string requirement() {
         std::string s = "one of {";
-        ((s += detail::entry_text(Allowed) + " "), ...);
+        ((s += detail::to_text(Allowed) + " "), ...);
         s.back() = '}';
         return s;
     }
@@ -2369,7 +2344,10 @@ std::string type_requirement() {
     [[maybe_unused]] constexpr int count = (0 + ... + (only_marks<Rules> ? 0 : 1));
     std::string s;
     ([&] {
-        if constexpr (!only_marks<Rules>) s += (s.empty() ? "" : " and ") + part<Rules>(count > 1 && joiner<Rules> == joined_by::or_);
+        if constexpr (!only_marks<Rules>) {
+            const std::string text = detail::part<Rules>(count > 1 && joiner<Rules> == joined_by::or_);
+            if (!text.empty()) s += (s.empty() ? "" : " and ") + text;
+        }
     }(), ...);
     return s;
 }
@@ -3271,7 +3249,7 @@ struct InVar {
                 if constexpr (requires { std::size(Allowed); }) s += "(" + std::to_string(std::size(Allowed)) + " values) ";
                 break;
             }
-            s += detail::entry_text(detail::listed<decltype(Allowed)>(a)) + " ";
+            s += detail::to_text(detail::listed<decltype(Allowed)>(a)) + " ";
         }
         if (s.back() == ' ') s.back() = '}'; else s += '}';
         return s;
