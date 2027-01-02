@@ -19,6 +19,10 @@ the changes up to the next version.
 - A `bool` in a message prints as `true` or `false`: `value false: expected one of {true}`
   was `value 0: expected one of {1}`. A number that a `bool` cannot hold gives
   `value 2: expected 0 or 1`.
+- A message shows the text of a `std::wstring`, a `std::u16string` or a `std::u32string`, in
+  UTF-8: `value "warn": expected one of {"debug" "info"}` was
+  `value: expected one of {(no text) (no text)}`. So this text can get into a log now. Give a
+  type that must not show it the rule `Secret`.
 - `OnlyChars` and `OnlyCharsVar` with a character outside ASCII reject text that they
   accepted before, because they compare whole characters now. See "Fixed".
 - A validated `std::wstring`, `std::u8string` or other string converts to its view, as a

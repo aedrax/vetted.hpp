@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <iomanip>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -1302,6 +1303,65 @@ void test_short_text() {
     CHECK((Validated<MakesText, Satisfies<is_empty, "empty">>::violation(made) == "value \"" + made.s + "\": expected empty"));
 }
 
+// ---------------------------------------------------------------------------
+// 21. A message shows the text of a std::wstring, a std::u16string and a std::u32string
+// ---------------------------------------------------------------------------
+
+struct Never {
+    static constexpr bool passes(const auto&) { return false; }
+    static std::string requirement() { return "x"; }
+};
+struct WideTitle : Validated<std::wstring, NonEmpty> { using Validated::Validated; };
+struct WideKey : Validated<std::wstring, Secret, NonEmpty> { using Validated::Validated; };
+struct Coupon : std::wstring {};
+std::string describe_value(const Coupon&) { return "a coupon"; }
+
+const std::set<std::wstring> modes{L"debug", L"info"};
+constexpr const wchar_t* mode_names[] = {L"debug", nullptr, L"\u00e9"};
+constexpr wchar_t mode_rows[][3] = {{L'E', L'U', L'R'}, {L'a', L'\0', L'b'}};   // the first one has no '\0'
+constexpr wchar_t wide_line[] = L"abc";
+constexpr const wchar_t* line_end = wide_line + 4;   // one after the last element
+const std::map<std::u16string, int> wide_keys{{u"k", 1}};
+const std::vector<Coupon> coupons(1);
+
+template <typename T>
+std::string shown(const T& v) { return *Validated<T, Never>::violation(v); }
+
+void test_wide_text() {
+    // The same text in each one: UTF-16 has two units for U+1F600, and a wchar_t is one or the other.
+    const std::string euro = "value \"a\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80\": expected x";
+    CHECK(shown(std::wstring(L"a\u00e9\u20ac\U0001F600")) == euro && shown(std::wstring_view(L"a\u00e9\u20ac\U0001F600")) == euro);
+    CHECK(shown(std::u16string(u"a\u00e9\u20ac\U0001F600")) == euro && shown(std::u32string_view(U"a\u00e9\u20ac\U0001F600")) == euro);
+    CHECK(shown(std::wstring()) == "value \"\": expected x" && shown(std::wstring(L"a\0b", 3)) == "value \"a\\x00b\": expected x");
+    // Safe for a log, as other text
+    CHECK(shown(std::wstring(L"a\nb\"\u202e")) == "value \"a\\nb\\\"\\xE2\\x80\\xAE\": expected x");
+
+    // A unit that is not a character: half of a pair, and a number that is too large
+    const std::string bad = "\xEF\xBF\xBD";
+    CHECK(shown(std::u16string{u'a', char16_t{0xD83D}, u'b', char16_t{0xDE00}, char16_t{0xD83D}}) == "value \"a" + bad + "b" + bad + bad + "\": expected x");
+    CHECK(shown(std::u32string{char32_t{0xD800}, char32_t{0x110000}, char32_t{0xFFFFFFFF}, U'z'}) == "value \"" + bad + bad + bad + "z\": expected x");
+
+    // Long text is cut, and not inside a character
+    const std::string a99(99, 'a');
+    CHECK(shown(std::wstring(100, L'a')) == "value \"" + a99 + "a\": expected x" && shown(std::wstring(5000, L'a')) == "value \"" + a99 + "a\"... (size 5000): expected x");
+    CHECK(shown(std::u16string(99, u'a') + u"\U0001F600z") == "value \"" + a99 + "\xF0\x9F\x98\x80\"... (size 102): expected x");
+
+    // A list and a limit
+    CHECK(Validated<std::wstring, InVar<modes>>::violation(L"warn") == "value \"warn\": expected one of {\"debug\" \"info\"}");
+    CHECK(Validated<std::u16string, InVar<wide_keys>>::violation(u"q") == "value \"q\": expected one of {\"k\"}");
+    CHECK(InVar<mode_names>::requirement() == "one of {\"debug\" null \"\xC3\xA9\"}" && InVar<mode_rows>::requirement() == "one of {\"EUR\" \"a\"}");
+    CHECK(In<wide_line>::requirement() == "one of {\"abc\"}");
+    CHECK((Validated<std::vector<std::wstring>, Each<InVar<modes>>>::violation({L"info", L"y"}) == "element 1: value \"y\": expected one of {\"debug\" \"info\"}"));
+    // Not a pointer in another rule: this one is not text
+    CHECK(Validated<const wchar_t*, LessThanVar<line_end>>::violation(line_end) == "value: expected < (no text)");
+
+    // A struct, a secret, and a class with a text of its own
+    CHECK(shown(WideTitle{L"T"}) == "value \"T\": expected x" && shown(WideKey{L"T"}) == "value: expected x");
+    CHECK((Validated<std::wstring, Secret, SizeAtMost<1>>::violation(L"pw") == "value: expected of size <= 1"));
+    CHECK(shown(Coupon{}) == "a coupon: expected x" && InVar<coupons>::requirement() == "one of {a coupon}");
+    CHECK(shown(std::vector<wchar_t>{L'a'}) == "value: expected x" && shown(L'a') == "value 97: expected x");
+}
+
 }  // namespace
 
 int main() {
@@ -1333,6 +1393,7 @@ int main() {
     test_parse_every();
     test_u8string();
     test_short_text();
+    test_wide_text();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

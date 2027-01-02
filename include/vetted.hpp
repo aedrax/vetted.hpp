@@ -439,6 +439,53 @@ constexpr auto with_text(V& v, auto f) {
 template <typename V>
 concept shown_text = text<V> || (char8_text<V> && !std::is_pointer_v<V>);
 
+// Text of wchar_t, char16_t or char32_t: a std::wstring, a std::u16string_view, and so on, and
+// a Validated with one, or a struct that inherits from that. As for char8_text, this looks at
+// the type too.
+template <typename V, typename C>
+concept views_as = is_character<C> && sizeof(C) > 1 && std::is_convertible_v<const V&, std::basic_string_view<C>>;
+template <typename V>
+concept wide_text = requires { requires views_as<V, typename V::value_type>; } ||
+                    requires { requires views_as<V, typename V::value_type::value_type>; };
+
+// The same text in UTF-8, in quotes. A unit that is not a character becomes U+FFFD. Text with
+// more than `limit` units is cut, and its size() follows, because the size rules use that.
+// (detail::quoted, because <iomanip> has a std::quoted for a std::string.)
+template <typename C>
+std::string quoted_wide(std::basic_string_view<C> s, std::size_t limit = std::string_view::npos) {
+    std::string utf8;
+    std::size_t i = 0;
+    while (i < s.size() && i < limit) {
+        auto c = static_cast<char32_t>(s[i++]);
+        if constexpr (sizeof(C) == 2) {   // UTF-16: two units can be one character
+            const auto next = i < s.size() ? static_cast<char32_t>(s[i]) : U'\0';
+            if (c >= 0xD800 && c < 0xDC00 && next >= 0xDC00 && next < 0xE000) {
+                c = 0x10000 + ((c - 0xD800) << 10) + (next - 0xDC00);
+                ++i;
+            }
+        }
+        if (c > 0x10FFFF || (c >= 0xD800 && c < 0xE000)) c = 0xFFFD;
+        const auto add = [&](char32_t byte) { utf8 += static_cast<char>(static_cast<unsigned char>(byte)); };
+        if (c < 0x80) {
+            add(c);
+        } else {
+            if (c < 0x800) {
+                add(0xC0 | (c >> 6));
+            } else {
+                if (c < 0x10000) {
+                    add(0xE0 | (c >> 12));
+                } else {
+                    add(0xF0 | (c >> 18));
+                    add(0x80 | ((c >> 12) & 0x3F));
+                }
+                add(0x80 | ((c >> 6) & 0x3F));
+            }
+            add(0x80 | (c & 0x3F));
+        }
+    }
+    return detail::quoted(utf8) + (i < s.size() ? "... (size " + std::to_string(s.size()) + ")" : "");
+}
+
 // A std::chrono::duration. This finds it by its members, because <chrono> adds
 // much compile time to a header that does not use it.
 template <typename V>
@@ -519,7 +566,7 @@ concept truth = requires(const V& v) { requires decltype(detail::is_truth(v))::v
 // as a character: 'x'. An int8_t and a uint8_t are other types, and print as
 // numbers. An enum class prints as its number, because C++20 cannot read the name
 // of an enumerator. Text prints in quotes, and a null pointer as "null". A
-// duration prints as its count and its unit: "1500ms". A class of your own prints with
+// duration prints as its count and its unit: "1500ms". Anything else prints with
 // its describe_value, without the word "value". If it has none, "(no text)".
 template <typename V>
 std::string to_text(const V& v) {
@@ -564,8 +611,8 @@ std::string to_text(const V& v) {
 }  // namespace detail
 
 // The error message prints the value when it is a number, an enum or a
-// duration, and quotes it when it is text (std::string, std::string_view, std::u8string).
-// Otherwise it says only "value" (structs, see Slice in examples/domain.hpp,
+// duration, and quotes it when it is text (std::string, std::string_view, std::u8string,
+// std::wstring). Otherwise it says only "value" (structs, see Slice in examples/domain.hpp,
 // pointers, and a type with the rule Secret). For a type of your own, write a
 // function describe_value in its namespace. The messages use that one.
 template <typename T>
@@ -576,6 +623,10 @@ std::string describe_value(const T& v) {
         return describe_value(v.get());
     } else if constexpr (detail::shown_text<T>) {
         return "value " + detail::with_text(v, [](std::string_view s) { return detail::quoted(s, detail::shown_bytes); });
+    } else if constexpr (requires { requires detail::views_as<T, typename T::value_type>; }) {
+        return "value " + detail::quoted_wide<typename T::value_type>(v, detail::shown_bytes);
+    } else if constexpr (detail::wide_text<T>) {
+        return "value " + detail::quoted_wide<typename T::value_type::value_type>(v, detail::shown_bytes);
     } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::duration<T> || detail::date<T> ||
                          detail::formatted_float<T>) {
         return "value " + detail::to_text(v);
@@ -2053,6 +2104,32 @@ struct Finite {
     static std::string requirement() { return "finite"; }
 };
 
+namespace detail {
+
+// A `const wchar_t*`, or an array of it. And the same for a char16_t and a char32_t.
+template <typename N>
+concept wide_name = std::is_pointer_v<std::decay_t<N>> && std::is_const_v<std::remove_pointer_t<std::decay_t<N>>> &&
+                    is_character<std::remove_const_t<std::remove_pointer_t<std::decay_t<N>>>> && sizeof(std::remove_pointer_t<std::decay_t<N>>) > 1;
+
+// An element of a list, for the message. In and InVar read such a name as text. The other rules
+// do not, because there it can be a position in a buffer. So to_text does not print it.
+template <typename N>
+std::string entry_text(const N& element) {
+    if constexpr (wide_name<const N>) {
+        using View = std::basic_string_view<std::remove_const_t<std::remove_pointer_t<std::decay_t<const N>>>>;
+        if constexpr (std::is_array_v<N>) {   // it can have no '\0' at its end
+            const View all(element, std::extent_v<N>);
+            return detail::quoted_wide(all.substr(0, all.find(typename View::value_type{})));
+        } else {
+            return element == nullptr ? "null" : detail::quoted_wide(View(element));
+        }
+    } else {
+        return to_text(element);
+    }
+}
+
+}  // namespace detail
+
 // Passes if the value is in the given set. Template parameters are values,
 // all of one type. `values` holds them in a std::array. It is maybe_unused,
 // because GCC 11 and 12 warn about it for an enum in an unnamed namespace.
@@ -2062,7 +2139,7 @@ struct In {
     static constexpr bool passes(detail::has_equal<decltype(Allowed)...> auto v) { return (detail::is_entry(v, Allowed) || ...); }
     static std::string requirement() {
         std::string s = "one of {";
-        ((s += detail::to_text(Allowed) + " "), ...);
+        ((s += detail::entry_text(Allowed) + " "), ...);
         s.back() = '}';
         return s;
     }
@@ -3154,7 +3231,7 @@ struct InVar {
                 if constexpr (requires { std::size(Allowed); }) s += "(" + std::to_string(std::size(Allowed)) + " values) ";
                 break;
             }
-            s += detail::to_text(detail::listed<decltype(Allowed)>(a)) + " ";
+            s += detail::entry_text(detail::listed<decltype(Allowed)>(a)) + " ";
         }
         if (s.back() == ' ') s.back() = '}'; else s += '}';
         return s;

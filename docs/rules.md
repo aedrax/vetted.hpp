@@ -511,7 +511,7 @@ Quantity::for_each_violation(5000, [&](auto rule) { codes.push_back(code(rule));
 ## Error messages for other types
 
 The error message prints the value when it is a number, and quotes it when it
-is text (`std::string`, `std::string_view`, `std::u8string`). A `char` prints as a character, `'x'`,
+is text (`std::string`, `std::string_view`, `std::u8string`, `std::wstring`). A `char` prints as a character, `'x'`,
 a `bool` as `true` or `false`, and an `int8_t` or `uint8_t` as a number. An `enum class` prints as its
 number, because C++20 cannot read the name of an enumerator. A `std::chrono`
 duration prints with its unit: `value 6000ms: expected <= 5s`. A date prints if the
@@ -550,6 +550,10 @@ text with those in another order. Other bytes above `0x7F` stay if the text is
 well-formed UTF-8. Text over 100 bytes is cut, and its size follows:
 `value "aaa..."... (5000 bytes)`. The text of a rule is escaped in the same way, as in
 `starting with "a\n"`. It is not cut.
+
+A `std::wstring`, a `std::u16string` and a `std::u32string` print in UTF-8. What is not a
+character prints as U+FFFD. Such text is cut after the first 100 elements, and its `size()`
+follows: `value "aaa..."... (size 5000)`. In a limit or in a list of these strings too.
 
 `Secret` is a rule that always passes. The messages of a type that has it do
 not show the value, and neither do the messages of a type that a value of it
