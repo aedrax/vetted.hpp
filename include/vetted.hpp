@@ -486,6 +486,13 @@ std::string quoted_wide(std::basic_string_view<C> s, std::size_t limit = std::st
     return detail::quoted(utf8) + (i < s.size() ? "... (size " + std::to_string(s.size()) + ")" : "");
 }
 
+// A std::filesystem::path. This finds it by its members, as for a duration.
+template <typename V>
+concept file_path = requires(const V& v) {
+    { v.native() } -> std::same_as<const typename V::string_type&>;
+    { v.lexically_normal() } -> std::same_as<V>;
+};
+
 // A std::chrono::duration. This finds it by its members, because <chrono> adds
 // much compile time to a header that does not use it.
 template <typename V>
@@ -612,8 +619,8 @@ std::string to_text(const V& v) {
 
 // The error message prints the value when it is a number, an enum or a
 // duration, and quotes it when it is text (std::string, std::string_view, std::u8string,
-// std::wstring). Otherwise it says only "value" (structs, see Slice in examples/domain.hpp,
-// pointers, and a type with the rule Secret). For a type of your own, write a
+// std::wstring, std::filesystem::path). Otherwise it says only "value" (structs, see Slice in
+// examples/domain.hpp, pointers, and a type with the rule Secret). For a type of your own, write a
 // function describe_value in its namespace. The messages use that one.
 template <typename T>
 std::string describe_value(const T& v) {
@@ -627,6 +634,9 @@ std::string describe_value(const T& v) {
         return "value " + detail::quoted_wide<typename T::value_type>(v, detail::shown_bytes);
     } else if constexpr (detail::wide_text<T>) {
         return "value " + detail::quoted_wide<typename T::value_type::value_type>(v, detail::shown_bytes);
+    } else if constexpr (detail::file_path<T>) {
+        // Not its u8string(): on Windows that can throw for a name that is not valid UTF-16.
+        return describe_value(v.native());
     } else if constexpr (requires { std::to_string(v); } || std::is_enum_v<T> || detail::duration<T> || detail::date<T> ||
                          detail::formatted_float<T>) {
         return "value " + detail::to_text(v);

@@ -7,6 +7,7 @@
 #include <concepts>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <functional>
 #include <iomanip>
 #include <iterator>
@@ -1362,6 +1363,47 @@ void test_wide_text() {
     CHECK(shown(std::vector<wchar_t>{L'a'}) == "value: expected x" && shown(L'a') == "value 97: expected x");
 }
 
+// ---------------------------------------------------------------------------
+// 22. A message shows a std::filesystem::path
+// ---------------------------------------------------------------------------
+
+using Path = std::filesystem::path;
+bool is_json(const Path& path) { return path.extension() == ".json"; }
+using JsonFile = Validated<Path, Satisfies<is_json, "a .json file">>;
+const std::set<Path> known_files{"app.conf", "app.d"};
+const Path first_file = "b";
+
+// A class with a few of the members of a path, and a text of its own.
+struct Window {
+    using string_type = std::string;
+    string_type name = "main";
+    const string_type& native() const { return name; }
+    Window lexically_normal() const { return *this; }
+};
+std::string describe_value(const Window& window) { return "window " + window.name; }
+const std::vector<Window> windows(1);
+
+void test_path() {
+    CHECK(JsonFile::violation("app.tmol") == "value \"app.tmol\": expected a .json file" && !JsonFile::violation("app.json"));
+    CHECK(JsonFile::violation(Path("a\nb")) == "value \"a\\nb\": expected a .json file" && shown(Path()) == "value \"\": expected x");
+    CHECK(JsonFile::violations("app.tmol") == std::vector<std::string>{"value \"app.tmol\": expected a .json file"});
+    CHECK(Validated<Path, InVar<known_files>>::violation("a") == "value \"a\": expected one of {\"app.conf\" \"app.d\"}");
+    CHECK(Validated<Path, AtLeastVar<first_file>>::violation("a") == "value \"a\": expected >= \"b\"");
+    CHECK((Validated<std::vector<Path>, Each<Satisfies<is_json, "a .json file">>>::violation({"a.json", "b.txt"}) == "element 1: value \"b.txt\": expected a .json file"));
+    CHECK((Validated<Path, Secret, Satisfies<is_json, "a .json file">>::violation("a") == "value: expected a .json file"));
+    CHECK(shown(Window{}) == "window main: expected x" && InVar<windows>::requirement() == "one of {window main}");
+    const Path e_acute(std::u16string(u"\u00e9"));
+#if defined(_WIN32)
+    CHECK(shown(Path("C:\\data")) == "value \"C:\\\\data\": expected x" && shown(e_acute) == "value \"\xC3\xA9\": expected x");
+    CHECK(shown(Path(std::wstring{L'a', wchar_t{0xD800}})) == "value \"a\xEF\xBF\xBD\": expected x");   // does not throw
+    CHECK(shown(Path(std::wstring(200, L'a'))) == "value \"" + std::string(100, 'a') + "\"... (size 200): expected x");
+#else
+    CHECK(shown(Path("/etc/app")) == "value \"/etc/app\": expected x" && shown(e_acute) == "value \"\xC3\xA9\": expected x");
+    CHECK(shown(Path("a\xFF")) == "value \"a\\xFF\": expected x");   // a name can have any byte
+    CHECK(shown(Path(std::string(200, 'a'))) == "value \"" + std::string(100, 'a') + "\"... (200 bytes): expected x");
+#endif
+}
+
 }  // namespace
 
 int main() {
@@ -1394,6 +1436,7 @@ int main() {
     test_u8string();
     test_short_text();
     test_wide_text();
+    test_path();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

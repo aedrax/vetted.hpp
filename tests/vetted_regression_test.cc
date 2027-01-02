@@ -782,7 +782,7 @@ void test_null() {
     static_assert(Quantity::parse("250") && !Quantity::parse(""));
 #endif
     char buffer[] = "ann";
-    CHECK(Folder::violation(buffer) == "value: expected an absolute path" && !Folder::try_from("ann"));
+    CHECK(Folder::violation(buffer) == "value \"ann\": expected an absolute path" && !Folder::try_from("ann"));
     const std::string root = std::filesystem::current_path().root_path().string();
     CHECK(Folder::try_from(root.c_str()).value().get() == std::filesystem::path(root));
     CHECK(Validated<std::string, NonEmpty>::try_from(buffer) == "ann");
