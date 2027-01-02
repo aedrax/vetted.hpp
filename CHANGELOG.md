@@ -75,6 +75,8 @@ the changes up to the next version.
   `Color::parse<16>("ff8800")`.
 - `parse_violations` gives the message of every problem of a number in text.
   `for_each_parse_violation` gives the rules, for error codes.
+- `Quantity::requirement()` gives the rules of a type as text, for `--help` or a hint in a form:
+  `> 0 and <= 1000`.
 - `ReadsAs<T>`, a rule for text that is a number and stays text:
   `AnyOf<InText<"auto">, ReadsAs<int>>`.
 - `CharactersIs`, `CharactersAtLeast`, `CharactersAtMost` and `CharactersBetween` count the

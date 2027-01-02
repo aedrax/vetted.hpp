@@ -1404,6 +1404,36 @@ void test_path() {
 #endif
 }
 
+// ---------------------------------------------------------------------------
+// 23. The rules of a type as text
+// ---------------------------------------------------------------------------
+
+struct Loud {
+    static constexpr bool passes(const auto&) { return true; }
+    static const char* requirement() { return "loud"; }
+};
+int most = 5;   // for a Var rule
+using OneOrThree = AnyOf<In<1>, AtLeast<3>>;
+using Small = Validated<int, Positive, AtMost<1000>>;
+struct Derived : Small { using Validated::Validated; };
+
+void test_requirement() {
+    CHECK(Small::requirement() == "> 0 and <= 1000" && Derived::requirement() == "> 0 and <= 1000" && Validated<int>::requirement().empty());
+    CHECK((Validated<int, Loud, Not<OneOrThree>, Named<Even, "a pair">>::requirement() == "loud and not (one of {1}, or >= 3) and a pair"));
+    // No Secret and no Tag. An AnyOf has parentheses only next to another text.
+    CHECK((Small::With<Tag<"width">>::requirement() == "> 0 and <= 1000" && Validated<int, Secret, Tag<"x">>::requirement().empty()));
+    CHECK((Validated<std::string, Secret, SizeAtLeast<8>>::requirement() == "of size >= 8"));
+    CHECK((Validated<int, OneOrThree, Tag<"x">>::requirement() == "one of {1}, or >= 3"));
+    CHECK((Validated<int, OneOrThree, Even>::requirement() == "(one of {1}, or >= 3) and even"));
+    // Limits in the wrong order in two rules compile, as the type does
+    CHECK((Validated<int, AtLeast<5>, AtMost<1>>::requirement() == ">= 5 and <= 1"));
+    // A Var rule gives the value of now
+    using Limited = Validated<int, AtMostVar<most>>;
+    CHECK(Limited::requirement() == "<= 5");
+    most = 7;
+    CHECK(Limited::requirement() == "<= 7");
+}
+
 }  // namespace
 
 int main() {
@@ -1437,6 +1467,7 @@ int main() {
     test_short_text();
     test_wide_text();
     test_path();
+    test_requirement();
     if (failures == 0) std::printf("feature tests passed (C++ %ld)\n", static_cast<long>(__cplusplus));
     return failures;
 }

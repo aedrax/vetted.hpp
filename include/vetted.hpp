@@ -959,6 +959,13 @@ template <typename T, int Base = 10>
     requires detail::parsable<T, Base>
 struct ReadsAs;
 
+namespace detail {
+
+template <typename... Rules>
+std::string type_requirement();
+
+}  // namespace detail
+
 template <typename T, RuleFor<T>... Rules>   // every Rule must satisfy RuleFor<T>
 class Validated {
     // How a function takes a T that it only reads. A number goes by value, for a
@@ -1171,6 +1178,9 @@ public:
     // for example). Visit the rules with a lambda that takes a std::tuple.
     using value_type = T;
     using rules      = std::tuple<Rules...>;
+
+    // What the rules ask for, for --help or for a hint in a form: "> 0 and <= 1000".
+    [[nodiscard]] static std::string requirement() { return detail::type_requirement<Rules...>(); }
 
     // Throwing constructor. `explicit`, so a raw T never becomes a Validated by
     // accident. Every conversion is a visible decision to run the checks.
@@ -2342,8 +2352,28 @@ struct Tag {
 };
 
 namespace detail {
+
 template <fixed_string Name>
 constexpr bool for_any_pointer<Tag<Name>> = true;
+
+// True for a rule that says nothing about the value.
+template <typename Rule>
+constexpr bool only_marks = std::is_same_v<Rule, Secret>;
+template <fixed_string Name>
+constexpr bool only_marks<Tag<Name>> = true;
+
+// The requirement of a Validated type. Not the one of an AllOf<Rules...>: that does not compile
+// with limits in the wrong order, and it has the Secret and the Tag too.
+template <typename... Rules>
+std::string type_requirement() {
+    [[maybe_unused]] constexpr int count = (0 + ... + (only_marks<Rules> ? 0 : 1));
+    std::string s;
+    ([&] {
+        if constexpr (!only_marks<Rules>) s += (s.empty() ? "" : " and ") + part<Rules>(count > 1 && joiner<Rules> == joined_by::or_);
+    }(), ...);
+    return s;
+}
+
 }  // namespace detail
 
 // Named combinations, so the intent reads at the use site.

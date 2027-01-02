@@ -274,6 +274,12 @@ rules). A program can walk them to make a JSON Schema, CLI help or docs. See
 [docs/rules.md](docs/rules.md#reading-the-rules-of-a-type) for the names and
 [docs/schema.md](docs/schema.md) for an example.
 
+For the rules as text, in `--help` or next to a field of a form, call `requirement()`:
+
+```cpp
+Quantity::requirement();   // "> 0 and <= 1000"
+```
+
 | Rule | Passes when | Typical use |
 |---|---|---|
 | `Positive` | `v > 0` | counts, sizes |

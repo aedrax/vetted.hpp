@@ -437,6 +437,12 @@ A `Validated<T, Rules...>` gives `value_type` (`T`) and `rules`
 (`std::tuple<Rules...>`). See [schema.md](schema.md) for code that visits
 the rules.
 
+For text that a person reads, `Quantity::requirement()` gives the requirements of all its
+rules: `> 0 and <= 1000`. They are the same as in the messages, so a `Named` gives its own
+text. A type with no rules gives an empty text. The text does not have the rules `Secret` and
+`Tag`, if they are not inside another rule, and it says nothing about the range of `T`. With a
+`Var` rule, it has the value that the variable has at the call.
+
 `Between` and `NotIn` are aliases, so `Between<0, 100>` is the same type as
 `AllOf<AtLeast<0>, AtMost<100>>`. The header specializes
 `AllOf<AtLeast<Lo>, AtMost<Hi>>` and `Not<In<...>>` to add the members. They
