@@ -398,7 +398,7 @@ struct AtMostVar {
 
 ## Reading the rules of a type
 
-A program that makes a JSON Schema, CLI help or docs from a type must read
+A program that needs the numbers of a type, for a JSON Schema or a slider, must read
 the bounds as values, not as the text of `requirement()`. Each rule with a
 parameter gives it as a `static constexpr` member:
 

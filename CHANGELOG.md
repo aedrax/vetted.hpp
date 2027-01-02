@@ -26,8 +26,9 @@ the changes up to the next version.
   text can get into a log now. Give a type that must not show its value the rule `Secret`. That
   rule does not hide a list or a limit: put a rule with secret ones in `Named`.
 - A `Validated` has the new member `requirement`. If a struct inherits from a `Validated` and
-  from another class with that name, `Port::requirement()` is ambiguous. And code that looks for
-  a `requirement()` to find a rule finds a `Validated` too: look for `passes`.
+  from another class or a rule with that name, `Port::requirement()` is ambiguous. If a member
+  function of the struct calls a function `requirement` of your own, write `::requirement(n)`. And
+  code that looks for a `requirement()` to find a rule finds a `Validated` too: look for `passes`.
 - `OnlyChars` and `OnlyCharsVar` with a character outside ASCII reject text that they
   accepted before, because they compare whole characters now. See "Fixed".
 - A validated `std::wstring`, `std::u8string` or other string converts to its view, as a
